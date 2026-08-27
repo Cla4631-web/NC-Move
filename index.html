@@ -16,19 +16,26 @@
       ul { list-style: none; padding: 0; margin: 2rem 0 0; display: grid; gap: .75rem; }
       a { display: block; padding: 1rem 1.25rem; border-radius: .75rem; color: #123c76; background: white; text-decoration: none; box-shadow: 0 1px 3px #1720331a; }
       a:hover, a:focus-visible { outline: 3px solid #7fb2ff; }
+      .job { display: block; margin-top: .25rem; color: #526078; font-size: .9rem; font-weight: 400; }
+      .more { margin-top: 1.5rem; font-size: .95rem; }
+      .more a { display: inline; padding: 0; background: none; box-shadow: none; color: #0c4a6e; text-decoration: underline; }
     </style>
   </head>
   <body>
     <main>
       <h1>NC Move Tools</h1>
-      <p>Select a tool to get started.</p>
+      <p>Four jobs. One menu. Nothing merged.</p>
       <ul>
-        <li><a href="NC_Move_Sale_Prep_Costs.html">Sale-Prep Costs</a></li>
-        <li><a href="NC_Move_Room_Prep.html">Room-by-Room Sale Prep</a></li>
-        <li><a href="NC_Move_Task_Tracker_v5.html">Task Tracker</a></li>
-        <li><a href="NC_Move_Plan_Builder.html">Plan Builder</a></li>
-        <li><a href="NC_Move_Feedback_Form.html">Weekly Feedback Form</a></li>
+        <li><a href="NC_Move_Room_Prep.html">Room-by-Room<span class="job">What to do in each room</span></a></li>
+        <li><a href="NC_Move_Sale_Prep_Costs.html">Sale-Prep Costs<span class="job">What it costs</span></a></li>
+        <li><a href="https://asheville-clutter-clear.vercel.app">Clutter Clear<span class="job">Stuff to remove, one piece at a time</span></a></li>
+        <li><a href="NC_Move_Task_Tracker_v5.html">Task Tracker<span class="job">Whole-move calendar, not just sale prep</span></a></li>
       </ul>
+      <p class="more">
+        <a href="NC_Move_Plan_Builder.html">Plan Builder</a>
+        ·
+        <a href="NC_Move_Feedback_Form.html">Weekly Feedback</a>
+      </p>
     </main>
   </body>
 </html>
