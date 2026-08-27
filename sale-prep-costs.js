@@ -19,15 +19,16 @@ const defaultItems = [
   { id: 9, category: "Whole Unit", name: "Interior paint (neutral)", cost: 4500, notes: "Pro paint, whole apartment. Highest photo ROI. DIY materials about $250 to $500.", included: true }
 ];
 
-const categoryOrder = [
-  "Kitchen",
-  "Living Room",
-  "Primary Bedroom",
-  "Secondary Bedroom",
-  "Bathroom",
-  "Whole Unit",
-  "Other"
+const categoryOrder = (window.NCMoveLists && window.NCMoveLists.rooms) ? window.NCMoveLists.rooms.slice() : [
+  "Living Room", "Kitchen", "Primary Bedroom", "Secondary Bedroom",
+  "Bathroom 1", "Bathroom 2", "Entry / Hallways", "Closet",
+  "Patio / Outdoor / Storage", "Whole Unit", "Other"
 ];
+
+function canonRoom(name) {
+  if (window.NCMoveLists && window.NCMoveLists.normalize) return window.NCMoveLists.normalize(name) || "Other";
+  return String(name || "Other").trim() || "Other";
+}
 
 function setSyncStatus(msg) {
   const el = document.getElementById("sync-status");
@@ -58,7 +59,7 @@ function normalizeItems(list) {
   return list.map(function (item, i) {
     return {
       id: item.id || Date.now() + i,
-      category: item.category || "Other",
+      category: canonRoom(item.category || "Other"),
       name: item.name || "",
       cost: parseCost(item.cost),
       notes: item.notes || "",
@@ -288,6 +289,8 @@ async function loadFromCloud() {
 document.addEventListener("visibilitychange", function () {
   if (document.visibilityState === "visible") loadFromCloud();
 });
+
+if (window.NCMoveLists) window.NCMoveLists.fillSelect(document.getElementById("new-cat"), "Kitchen");
 
 loadFromCloud().catch(function (err) {
   console.warn(err);

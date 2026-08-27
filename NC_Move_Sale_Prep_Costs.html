@@ -245,15 +245,7 @@
     <div class="row">
       <div>
         <label for="new-cat">Category</label>
-        <select id="new-cat">
-          <option>Kitchen</option>
-          <option>Living Room</option>
-          <option>Primary Bedroom</option>
-          <option>Secondary Bedroom</option>
-          <option>Bathroom</option>
-          <option>Whole Unit</option>
-          <option>Other</option>
-        </select>
+        <select id="new-cat"></select>
       </div>
       <div>
         <label for="new-cost">Cost ($)</label>
@@ -271,7 +263,7 @@
     <div class="presets">
       <button class="btn btn-secondary btn-small" onclick="addPreset('Secondary Bedroom','Second bedroom carpet',1400,'Same mid-grade package as the primary bedroom.')">+ 2nd bedroom carpet $1,400</button>
       <button class="btn btn-secondary btn-small" onclick="addPreset('Whole Unit','LVP in main living areas',7000,'If Mutual allows hard floors. Check first.')">+ LVP main rooms $7,000</button>
-      <button class="btn btn-secondary btn-small" onclick="addPreset('Bathroom','Bath fixtures, mirror, lighting',400,'Quick-win refresh, not a remodel.')">+ Bath refresh $400</button>
+      <button class="btn btn-secondary btn-small" onclick="addPreset('Bathroom 1','Bath fixtures, mirror, lighting',400,'Quick-win refresh, not a remodel.')">+ Bath refresh $400</button>
     </div>
   </div>
 
@@ -282,6 +274,7 @@
     Included total: <b id="sticky-total">$0</b>
   </div>
 
+  <script src="nc-move-lists.js"></script>
   <script src="sale-prep-costs.js"></script>
 </body>
 </html>

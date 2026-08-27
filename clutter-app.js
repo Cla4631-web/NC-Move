@@ -36,7 +36,9 @@ function normalizeItems(items) {
     return {
       id: item.id || i + 1,
       name: item.name || "Unnamed item",
-      location: item.location || "",
+      location: (window.NCMoveLists && window.NCMoveLists.normalize)
+        ? (window.NCMoveLists.normalize(item.location) || item.location || "")
+        : (item.location || ""),
       notes: item.notes || "",
       completed: !!item.completed,
       completedDate: item.completedDate || null
@@ -166,7 +168,9 @@ function addItem() {
   data.items.push({
     id: nextId,
     name: name,
-    location: locInput.value.trim(),
+    location: (window.NCMoveLists && window.NCMoveLists.normalize)
+      ? window.NCMoveLists.normalize(locInput.value)
+      : locInput.value.trim(),
     notes: "",
     completed: false,
     completedDate: null
@@ -181,9 +185,9 @@ function addItem() {
 document.getElementById("new-name").addEventListener("keydown", function (e) {
   if (e.key === "Enter") addItem();
 });
-document.getElementById("new-location").addEventListener("keydown", function (e) {
-  if (e.key === "Enter") addItem();
-});
+if (window.NCMoveLists) {
+  window.NCMoveLists.fillSelect(document.getElementById("new-location"), "", { placeholder: "Location" });
+}
 
 function toggleItem(id) {
   const item = data.items.find(function (i) { return i.id === id; });
@@ -318,3 +322,6 @@ document.addEventListener("visibilitychange", function () {
 });
 
 load(false);
+if (window.NCMoveLists) {
+  window.NCMoveLists.fillSelect(document.getElementById("new-location"), "", { placeholder: "Location" });
+}

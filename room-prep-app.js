@@ -7,16 +7,34 @@ const pb = new PocketBase(PB_URL);
 let pbRecordId = ROOM_RECORD_ID;
 let rooms = [];
 
-const defaultRooms = [
-  { id: 1, name: "Living Room", condition: "", updates: [] },
-  { id: 2, name: "Kitchen", condition: "", updates: [] },
-  { id: 3, name: "Primary Bedroom", condition: "", updates: [] },
-  { id: 4, name: "Secondary Bedroom / Office", condition: "", updates: [] },
-  { id: 5, name: "Bathroom 1", condition: "", updates: [] },
-  { id: 6, name: "Bathroom 2", condition: "", updates: [] },
-  { id: 7, name: "Entry / Hallways", condition: "", updates: [] },
-  { id: 8, name: "Patio / Outdoor / Storage", condition: "", updates: [] }
-];
+const defaultRooms = (window.NCMoveLists && window.NCMoveLists.starters ? window.NCMoveLists.starters : []).map(function (name, i) {
+  return { id: i + 1, name: name, condition: "", updates: [] };
+});
+
+function canonRoom(name) {
+  if (window.NCMoveLists && window.NCMoveLists.normalize) return window.NCMoveLists.normalize(name);
+  return String(name || "").trim();
+}
+
+function alignRooms(list) {
+  var map = new Map();
+  (list || []).forEach(function (room) {
+    var copy = JSON.parse(JSON.stringify(room));
+    copy.name = canonRoom(copy.name) || copy.name;
+    var prev = map.get(copy.name);
+    if (!prev) {
+      map.set(copy.name, copy);
+      return;
+    }
+    var prevWork = (prev.updates && prev.updates.length) || (prev.condition || "").trim();
+    var newWork = (copy.updates && copy.updates.length) || (copy.condition || "").trim();
+    if (newWork && !prevWork) map.set(copy.name, copy);
+    else if (newWork && prevWork && (copy.updates || []).length > (prev.updates || []).length) {
+      map.set(copy.name, copy);
+    }
+  });
+  return Array.from(map.values());
+}
 
 function setSyncStatus(msg) {
   const el = document.getElementById("sync-status");
@@ -139,7 +157,11 @@ async function loadFromCloud(fromRefresh) {
     console.warn("PocketBase load failed, using this device", err);
     setSyncStatus("Offline - using this device's copy");
   }
+  var beforeNames = JSON.stringify((rooms || []).map(function (r) { return r.name; }));
+  rooms = alignRooms(rooms);
   render();
+  if (window.NCMoveLists) window.NCMoveLists.fillSelect(document.getElementById("new-room"), "", { placeholder: "Add a room" });
+  if (JSON.stringify(rooms.map(function (r) { return r.name; })) !== beforeNames) save();
 }
 
 function updateSummary() {
@@ -289,11 +311,18 @@ function deleteUpdate(rIdx, uIdx) {
 }
 
 function addRoom() {
-  const name = prompt("Room name?");
-  if (!name || !name.trim()) return;
+  const sel = document.getElementById("new-room");
+  const name = canonRoom(sel && sel.value);
+  if (!name) return;
+  var existing = rooms.find(function (r) { return r.name === name; });
+  if (existing) {
+    existing._open = true;
+    render();
+    return;
+  }
   rooms.push({
     id: Date.now(),
-    name: name.trim(),
+    name: name,
     condition: "",
     updates: [],
     _open: true
@@ -303,9 +332,10 @@ function addRoom() {
 }
 
 function renameRoom(idx) {
-  const name = prompt("New room name?", rooms[idx].name);
-  if (!name || !name.trim()) return;
-  rooms[idx].name = name.trim();
+  const name = canonRoom(prompt("New room name?", rooms[idx].name));
+  if (!name) return;
+  rooms[idx].name = name;
+  rooms = alignRooms(rooms);
   save();
   render();
 }

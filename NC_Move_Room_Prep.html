@@ -184,6 +184,7 @@
   <h1>Room-by-Room Sale Prep</h1>
   <p class="subtitle">Leisure World apartment • Highest-ROI updates<span id="sync-status">Connecting…</span></p>
   <div class="top-bar">
+    <select id="new-room"></select>
     <button class="btn" onclick="addRoom()">+ Add Room</button>
     <button class="btn btn-secondary" onclick="exportData()">Export Backup</button>
     <button class="btn btn-secondary" onclick="expandAll()">Expand All</button>
@@ -194,6 +195,7 @@
     <div><strong id="done-count">0</strong><span>Done</span></div>
   </div>
   <div id="rooms"></div>
+  <script src="nc-move-lists.js"></script>
   <script src="room-prep-app.js"></script>
 </body>
 </html>
