@@ -13,6 +13,30 @@
       padding: 30px 20px;
       line-height: 1.5;
     }
+
+    .nc-nav {
+      max-width: 720px;
+      margin: 0 auto 16px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      justify-content: center;
+    }
+    .nc-nav a {
+      color: #67e8f9;
+      text-decoration: none;
+      background: #162033;
+      border: 1px solid #334155;
+      border-radius: 999px;
+      padding: 8px 12px;
+      font-size: 0.85rem;
+      font-weight: 600;
+    }
+    .nc-nav a[aria-current="page"] {
+      background: #0ea5e9;
+      color: white;
+      border-color: #0ea5e9;
+    }
     h1 {
       color: #67e8f9;
       text-align: center;
@@ -86,6 +110,13 @@
   </style>
 </head>
 <body>
+  <nav class="nc-nav" aria-label="NC Move tools">
+    <a href="https://nc-move-tools.vercel.app/" aria-current="page">Home</a>
+    <a href="https://nc-move-tools.vercel.app/NC_Move_Room_Prep.html">Room-by-Room</a>
+    <a href="https://nc-move-tools.vercel.app/NC_Move_Sale_Prep_Costs.html">Costs</a>
+    <a href="https://asheville-clutter-clear.vercel.app/">Clutter Clear</a>
+    <a href="https://nc-move-tools.vercel.app/NC_Move_Task_Tracker_v5.html">Task Tracker</a>
+  </nav>
   <h1>NC Move Plan Builder</h1>
   <p class="subtitle">Create clean, importable plans for the Task Tracker</p>
 

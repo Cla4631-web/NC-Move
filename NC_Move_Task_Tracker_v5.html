@@ -24,6 +24,41 @@
         "const record = await pb.collection('tracker_data').create({ state: payload });\n          pbRecordId = record.id;",
         "await pb.collection('tracker_data').update('" + TRACKER_ID + "', { state: payload });"
       );
+
+      const navStyle = `<style>` + `
+    .nc-nav {
+      max-width: 720px;
+      margin: 0 auto 16px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      justify-content: center;
+    }
+    .nc-nav a {
+      color: #67e8f9;
+      text-decoration: none;
+      background: #162033;
+      border: 1px solid #334155;
+      border-radius: 999px;
+      padding: 8px 12px;
+      font-size: 0.85rem;
+      font-weight: 600;
+    }
+    .nc-nav a[aria-current="page"] {
+      background: #0ea5e9;
+      color: white;
+      border-color: #0ea5e9;
+    }
+` + `</style>`;
+      const navBar = `<nav class="nc-nav" aria-label="NC Move tools">
+    <a href="https://nc-move-tools.vercel.app/">Home</a>
+    <a href="https://nc-move-tools.vercel.app/NC_Move_Room_Prep.html">Room-by-Room</a>
+    <a href="https://nc-move-tools.vercel.app/NC_Move_Sale_Prep_Costs.html">Costs</a>
+    <a href="https://asheville-clutter-clear.vercel.app/">Clutter Clear</a>
+    <a href="https://nc-move-tools.vercel.app/NC_Move_Task_Tracker_v5.html" aria-current="page">Task Tracker</a>
+  </nav>`;
+      html = html.replace('</head>', navStyle + '</head>');
+      html = html.replace('<body>', '<body>' + navBar);
       document.open();
       document.write(html);
       document.close();

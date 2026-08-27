@@ -17,12 +17,41 @@
       a { display: block; padding: 1rem 1.25rem; border-radius: .75rem; color: #123c76; background: white; text-decoration: none; box-shadow: 0 1px 3px #1720331a; }
       a:hover, a:focus-visible { outline: 3px solid #7fb2ff; }
       .job { display: block; margin-top: .25rem; color: #526078; font-size: .9rem; font-weight: 400; }
+
+      .nc-nav {
+        display: flex;
+        flex-wrap: wrap;
+        gap: .5rem;
+        justify-content: center;
+        margin: 0 0 1.25rem;
+      }
+      .nc-nav a {
+        display: inline-block;
+        padding: .45rem .85rem;
+        border-radius: 999px;
+        color: #123c76;
+        background: white;
+        text-decoration: none;
+        box-shadow: 0 1px 3px #1720331a;
+        font-size: .85rem;
+        font-weight: 600;
+      }
+      .nc-nav a[aria-current="page"] {
+        outline: 3px solid #7fb2ff;
+      }
       .more { margin-top: 1.5rem; font-size: .95rem; }
       .more a { display: inline; padding: 0; background: none; box-shadow: none; color: #0c4a6e; text-decoration: underline; }
     </style>
   </head>
   <body>
     <main>
+      <nav class="nc-nav" aria-label="NC Move tools">
+    <a href="https://nc-move-tools.vercel.app/" aria-current="page">Home</a>
+    <a href="https://nc-move-tools.vercel.app/NC_Move_Room_Prep.html">Room-by-Room</a>
+    <a href="https://nc-move-tools.vercel.app/NC_Move_Sale_Prep_Costs.html">Costs</a>
+    <a href="https://asheville-clutter-clear.vercel.app/">Clutter Clear</a>
+    <a href="https://nc-move-tools.vercel.app/NC_Move_Task_Tracker_v5.html">Task Tracker</a>
+  </nav>
       <h1>NC Move Tools</h1>
       <p>Four jobs. One menu. Nothing merged.</p>
       <ul>

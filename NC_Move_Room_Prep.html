@@ -143,6 +143,30 @@
       font-size: 0.9rem;
     }
     .empty { color: var(--muted); font-style: italic; text-align: center; padding: 16px; }
+
+    .nc-nav {
+      max-width: 720px;
+      margin: 0 auto 16px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      justify-content: center;
+    }
+    .nc-nav a {
+      color: #67e8f9;
+      text-decoration: none;
+      background: #162033;
+      border: 1px solid #334155;
+      border-radius: 999px;
+      padding: 8px 12px;
+      font-size: 0.85rem;
+      font-weight: 600;
+    }
+    .nc-nav a[aria-current="page"] {
+      background: #0ea5e9;
+      color: white;
+      border-color: #0ea5e9;
+    }
     .footer-links { max-width: 720px; margin: 30px auto 0; text-align: center; font-size: 0.9rem; }
     .footer-links a { color: #67e8f9; margin: 0 10px; }
     #sync-status { display: block; margin-top: 6px; font-size: 0.82rem; color: #67e8f9; opacity: 0.85; }
@@ -150,6 +174,13 @@
   <script src="https://cdn.jsdelivr.net/npm/pocketbase@0.21.5/dist/pocketbase.umd.js"></script>
 </head>
 <body>
+  <nav class="nc-nav" aria-label="NC Move tools">
+    <a href="https://nc-move-tools.vercel.app/">Home</a>
+    <a href="https://nc-move-tools.vercel.app/NC_Move_Room_Prep.html" aria-current="page">Room-by-Room</a>
+    <a href="https://nc-move-tools.vercel.app/NC_Move_Sale_Prep_Costs.html">Costs</a>
+    <a href="https://asheville-clutter-clear.vercel.app/">Clutter Clear</a>
+    <a href="https://nc-move-tools.vercel.app/NC_Move_Task_Tracker_v5.html">Task Tracker</a>
+  </nav>
   <h1>Room-by-Room Sale Prep</h1>
   <p class="subtitle">Leisure World apartment • Highest-ROI updates<span id="sync-status">Connecting…</span></p>
   <div class="top-bar">
@@ -163,11 +194,6 @@
     <div><strong id="done-count">0</strong><span>Done</span></div>
   </div>
   <div id="rooms"></div>
-  <div class="footer-links">
-    <a href="index.html">← Tools Home</a>
-    <a href="NC_Move_Sale_Prep_Costs.html">Sale-Prep Costs</a>
-    <a href="NC_Move_Task_Tracker_v5.html">Task Tracker</a>
-  </div>
   <script src="room-prep-app.js"></script>
 </body>
 </html>
