@@ -4,8 +4,8 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="theme-color" content="#0c4a6e">
-    <link rel="apple-touch-icon" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxODAiIGhlaWdodD0iMTgwIiB2aWV3Qm94PSIwIDAgMTgwIDE4MCI+PHJlY3Qgd2lkdGg9IjE4MCIgaGVpZ2h0PSIxODAiIHJ4PSI0MCIgZmlsbD0iIzBjNGE2ZSIvPjx0ZXh0IHg9IjkwIiB5PSIxMTgiIGZvbnQtZmFtaWx5PSJzeXN0ZW0tdWksLWFwcGxlLXN5c3RlbSxzYW5zLXNlcmlmIiBmb250LXNpemU9IjcyIiBmb250LXdlaWdodD0iNzAwIiBmaWxsPSIjN2RkM2ZjIiB0ZXh0LWFuY2hvcj0ibWlkZGxlIj5OQzwvdGV4dD48L3N2Zz4=">
-    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxODAiIGhlaWdodD0iMTgwIiB2aWV3Qm94PSIwIDAgMTgwIDE4MCI+PHJlY3Qgd2lkdGg9IjE4MCIgaGVpZ2h0PSIxODAiIHJ4PSI0MCIgZmlsbD0iIzBjNGE2ZSIvPjx0ZXh0IHg9IjkwIiB5PSIxMTgiIGZvbnQtZmFtaWx5PSJzeXN0ZW0tdWksLWFwcGxlLXN5c3RlbSxzYW5zLXNlcmlmIiBmb250LXNpemU9IjcyIiBmb250LXdlaWdodD0iNzAwIiBmaWxsPSIjN2RkM2ZjIiB0ZXh0LWFuY2hvcj0ibWlkZGxlIj5OQzwvdGV4dD48L3N2Zz4=">
+    <link rel="icon" type="image/png" href="icons/home.png">
+    <link rel="apple-touch-icon" href="icons/home.png">
     <title>NC Move Tools</title>
     <style>
       :root { color-scheme: light; font-family: system-ui, sans-serif; }
@@ -16,6 +16,8 @@
       ul { list-style: none; padding: 0; margin: 2rem 0 0; display: grid; gap: .75rem; }
       a { display: block; padding: 1rem 1.25rem; border-radius: .75rem; color: #123c76; background: white; text-decoration: none; box-shadow: 0 1px 3px #1720331a; }
       a:hover, a:focus-visible { outline: 3px solid #7fb2ff; }
+      ul a { display: flex; align-items: center; gap: .9rem; }
+      ul a img { width: 48px; height: 48px; border-radius: 12px; flex: none; background: #e8eef5; }
       .job { display: block; margin-top: .25rem; color: #526078; font-size: .9rem; font-weight: 400; }
 
       .nc-nav {
@@ -55,10 +57,10 @@
       <h1>NC Move Tools</h1>
       <p>Four jobs. One menu. Nothing merged.</p>
       <ul>
-        <li><a href="NC_Move_Room_Prep.html">Room-by-Room<span class="job">What to do in each room</span></a></li>
-        <li><a href="NC_Move_Sale_Prep_Costs.html">Sale-Prep Costs<span class="job">What it costs</span></a></li>
-        <li><a href="https://asheville-clutter-clear.vercel.app">Clutter Clear<span class="job">Stuff to remove, one piece at a time</span></a></li>
-        <li><a href="NC_Move_Task_Tracker_v5.html">Task Tracker<span class="job">Whole-move calendar, not just sale prep</span></a></li>
+        <li><a href="NC_Move_Room_Prep.html"><img src="icons/rooms.png" alt="" width="48" height="48"><span>Room-by-Room<span class="job">What to do in each room</span></span></a></li>
+        <li><a href="NC_Move_Sale_Prep_Costs.html"><img src="icons/costs.png" alt="" width="48" height="48"><span>Sale-Prep Costs<span class="job">What it costs</span></span></a></li>
+        <li><a href="https://asheville-clutter-clear.vercel.app"><img src="icons/clutter.png" alt="" width="48" height="48"><span>Clutter Clear<span class="job">Stuff to remove, one piece at a time</span></span></a></li>
+        <li><a href="NC_Move_Task_Tracker_v5.html"><img src="icons/tracker.png" alt="" width="48" height="48"><span>Task Tracker<span class="job">Whole-move calendar, not just sale prep</span></span></a></li>
       </ul>
       <p class="more">
         <a href="NC_Move_Plan_Builder.html">Plan Builder</a>
