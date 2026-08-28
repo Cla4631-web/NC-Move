@@ -32,18 +32,42 @@ function writeLocal() {
 
 function normalizeItems(items) {
   if (!Array.isArray(items)) return [];
-  return items.map(function (item, i) {
+  var seen = {};
+  var max = 0;
+  items.forEach(function (item) {
+    var n = Number(item && item.id);
+    if (n > max) max = n;
+  });
+  var next = max + 1;
+  return items.map(function (item) {
+    var id = Number(item && item.id);
+    if (!id || !isFinite(id) || id < 1 || seen[id]) {
+      id = next++;
+    }
+    seen[id] = true;
     return {
-      id: item.id || i + 1,
-      name: item.name || "Unnamed item",
+      id: id,
+      name: (item && item.name) || "Unnamed item",
       location: (window.NCMoveLists && window.NCMoveLists.normalize)
-        ? (window.NCMoveLists.normalize(item.location) || item.location || "")
-        : (item.location || ""),
-      notes: item.notes || "",
-      completed: !!item.completed,
-      completedDate: item.completedDate || null
+        ? (window.NCMoveLists.normalize(item.location) || (item && item.location) || "")
+        : ((item && item.location) || ""),
+      notes: (item && item.notes) || "",
+      completed: !!(item && item.completed),
+      completedDate: (item && item.completedDate) || null
     };
   });
+}
+
+
+function hasDuplicateIds(items) {
+  var seen = {};
+  if (!Array.isArray(items)) return false;
+  for (var i = 0; i < items.length; i++) {
+    var id = Number(items[i] && items[i].id);
+    if (!id || !isFinite(id) || id < 1 || seen[id]) return true;
+    seen[id] = true;
+  }
+  return false;
 }
 
 function itemKey(item) {
@@ -106,8 +130,10 @@ async function save() {
 }
 
 async function load(fromRefresh) {
+  var idsNeedSave = false;
   const local = readLocal();
   if (local && Array.isArray(local.items)) {
+    idsNeedSave = idsNeedSave || hasDuplicateIds(local.items);
     data.title = local.title || data.title;
     data.items = normalizeItems(local.items);
   }
@@ -115,7 +141,9 @@ async function load(fromRefresh) {
     const record = await findClutterRecord();
     if (record) {
       pbRecordId = record.id;
-      const cloudItems = normalizeItems((record.state && record.state.items) || []);
+      const cloudRaw = (record.state && record.state.items) || [];
+      idsNeedSave = idsNeedSave || hasDuplicateIds(cloudRaw);
+      const cloudItems = normalizeItems(cloudRaw);
       const localItems = data.items || [];
       if (cloudItems.length === 0 && localItems.length > 0) {
         data.items = localItems;
@@ -129,8 +157,13 @@ async function load(fromRefresh) {
       } else {
         data.title = (record.state && record.state.title) || data.title;
         data.items = cloudItems;
-        writeLocal();
-        setSyncStatus("Synced with cloud");
+        if (idsNeedSave) {
+          await save();
+          setSyncStatus("Synced with cloud");
+        } else {
+          writeLocal();
+          setSyncStatus("Synced with cloud");
+        }
       }
     } else if (localItemsHaveData(local)) {
       await save();
@@ -142,6 +175,7 @@ async function load(fromRefresh) {
     console.warn("PocketBase load failed, using this device", err);
     setSyncStatus("Offline - using this device's copy");
   }
+  data.items = normalizeItems(data.items);
   render();
 }
 
@@ -190,7 +224,8 @@ if (window.NCMoveLists) {
 }
 
 function toggleItem(id) {
-  const item = data.items.find(function (i) { return i.id === id; });
+  id = Number(id);
+  const item = data.items.find(function (i) { return Number(i.id) === id; });
   if (!item) return;
   item.completed = !item.completed;
   item.completedDate = item.completed
