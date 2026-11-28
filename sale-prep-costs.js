@@ -130,6 +130,14 @@ function updateTotals() {
 }
 
 function render() {
+  var scrollX = window.scrollX, scrollY = window.scrollY;
+  var active = document.activeElement;
+  var activeIdx = null, activeField = null, selStart = null, selEnd = null;
+  if (active && active.dataset && active.dataset.field) {
+    activeIdx = active.dataset.idx;
+    activeField = active.dataset.field;
+    try { selStart = active.selectionStart; selEnd = active.selectionEnd; } catch (e) {}
+  }
   var groups = {};
   items.forEach(function (item) {
     var cat = item.category || "Other";
@@ -154,12 +162,12 @@ function render() {
           '<div class="item-top">' +
             '<input type="checkbox"' + (item.included ? " checked" : "") + ' onchange="toggleItem(' + idx + ', this.checked)">' +
             '<div class="item-body">' +
-              '<input class="item-name" value="' + escapeHtml(item.name) + '" onchange="updateItem(' + idx + ',\'name\', this.value)" placeholder="Name">' +
+              '<input class="item-name" data-idx="' + idx + '" data-field="name" value="' + escapeHtml(item.name) + '" onchange="updateItem(' + idx + ',\'name\', this.value)" placeholder="Name">' +
               '<div class="item-meta">' +
-                '<input type="number" min="0" step="50" value="' + item.cost + '" onchange="updateItem(' + idx + ',\'cost\', this.value)">' +
+                '<input type="number" data-idx="' + idx + '" data-field="cost" min="0" step="50" value="' + item.cost + '" onchange="updateItem(' + idx + ',\'cost\', this.value)">' +
                 '<button class="btn btn-danger btn-small" onclick="deleteItem(' + idx + ')">Remove</button>' +
               '</div>' +
-              '<input class="notes" type="text" value="' + escapeHtml(item.notes) + '" onchange="updateItem(' + idx + ',\'notes\', this.value)" placeholder="Note">' +
+              '<input class="notes" type="text" data-idx="' + idx + '" data-field="notes" value="' + escapeHtml(item.notes) + '" onchange="updateItem(' + idx + ',\'notes\', this.value)" placeholder="Note">' +
             '</div>' +
           '</div>' +
         '</div>';
@@ -170,6 +178,38 @@ function render() {
   if (container) {
     container.innerHTML = html || '<div class="panel">No items yet. Add one above.</div>';
   }
+  updateTotals();
+  if (activeField !== null) {
+    var again = document.querySelector('#categories input[data-idx="' + activeIdx + '"][data-field="' + activeField + '"]');
+    if (again) {
+      again.focus({ preventScroll: true });
+      try { if (selStart !== null) again.setSelectionRange(selStart, selEnd); } catch (e) {}
+    }
+  } else if (active && active !== document.body && document.contains(active) && document.activeElement !== active) {
+    active.focus({ preventScroll: true });
+  }
+  window.scrollTo(scrollX, scrollY);
+}
+
+function isTyping() {
+  var el = document.activeElement;
+  if (!el) return false;
+  var tag = (el.tagName || "").toLowerCase();
+  return tag === "input" || tag === "textarea" || tag === "select" || el.isContentEditable;
+}
+
+function updateRow(idx) {
+  var input = document.querySelector('#categories input[data-idx="' + idx + '"][data-field="cost"]');
+  var panel = input && input.closest(".panel");
+  if (!panel) { render(); return; }
+  var cat = items[idx].category || "Other";
+  var sub = 0;
+  items.forEach(function (item) {
+    if ((item.category || "Other") === cat && item.included) sub += item.cost;
+  });
+  var subEl = panel.querySelector(".sub");
+  if (subEl) subEl.textContent = money(sub);
+  if (document.activeElement !== input) input.value = items[idx].cost;
   updateTotals();
 }
 
@@ -183,7 +223,7 @@ function updateItem(idx, field, val) {
   if (field === "cost") items[idx].cost = parseCost(val);
   else items[idx][field] = val;
   save();
-  if (field === "cost") render();
+  if (field === "cost") updateRow(idx);
 }
 
 function addItem() {
@@ -287,7 +327,7 @@ async function loadFromCloud() {
 }
 
 document.addEventListener("visibilitychange", function () {
-  if (document.visibilityState === "visible") loadFromCloud();
+  if (document.visibilityState === "visible" && !isTyping()) loadFromCloud();
 });
 
 if (window.NCMoveLists) window.NCMoveLists.fillSelect(document.getElementById("new-cat"), "Kitchen");
