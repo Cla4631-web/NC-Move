@@ -1,0 +1,835 @@
+/* NC Move Task Tracker
+   Owns record daixq15tx1rljkk in tracker_data.
+   Never reads "most recently updated". Never creates a new record.
+   Never writes to PocketBase on page load — only when something actually changes.
+*/
+const PB_URL = window.NC_MOVE_PB_URL || "https://pocketbase-production-3bdd.up.railway.app";
+const PB_COLLECTION = "tracker_data";
+const TRACKER_RECORD_ID = "daixq15tx1rljkk";
+const APP_NAME = "nc-move-task-tracker";
+const STORAGE_KEY = "ncMoveTracker_v5";
+const pb = new PocketBase(PB_URL);
+
+let categories = [];
+let archive = [];
+let overallTargetDate = "";
+let bufferDays = 14;
+let extraState = {};
+let lastLoadedUpdated = null;
+let lastLoadedPayload = null;
+let dirty = false;
+let saveInFlight = false;
+let syncMessage = "";
+
+function setSyncStatus(msg) {
+  syncMessage = msg || "";
+  const el = document.getElementById("sync-status");
+  if (el) el.textContent = syncMessage ? " • " + syncMessage : "";
+}
+
+function isTyping() {
+  const el = document.activeElement;
+  if (!el) return false;
+  const tag = (el.tagName || "").toLowerCase();
+  return tag === "input" || tag === "textarea" || tag === "select" || el.isContentEditable;
+}
+
+function deepClone(value) {
+  if (value === undefined) return undefined;
+  return JSON.parse(JSON.stringify(value));
+}
+
+function currentState() {
+  const state = Object.assign({}, extraState, {
+    app: APP_NAME,
+    categories: categories,
+    archive: archive,
+    overallTargetDate: overallTargetDate,
+    bufferDays: bufferDays
+  });
+  return state;
+}
+
+function applyState(data) {
+  const src = data && typeof data === "object" ? data : {};
+  extraState = Object.assign({}, src);
+  delete extraState.app;
+  delete extraState.categories;
+  delete extraState.archive;
+  delete extraState.overallTargetDate;
+  delete extraState.bufferDays;
+  categories = Array.isArray(src.categories) ? src.categories : [];
+  archive = Array.isArray(src.archive) ? src.archive : [];
+  overallTargetDate = src.overallTargetDate || "";
+  bufferDays = src.bufferDays !== undefined ? src.bufferDays : 14;
+  categories.forEach(function (cat) {
+    if (!Array.isArray(cat.tasks)) cat.tasks = [];
+  });
+}
+
+function collectUsedIds() {
+  const used = new Set();
+  function add(id) {
+    if (id !== undefined && id !== null && id !== "") used.add(String(id));
+  }
+  categories.forEach(function (cat) {
+    (cat.tasks || []).forEach(function (task) { add(task && task.id); });
+  });
+  archive.forEach(function (item) { add(item && item.id); });
+  return used;
+}
+
+function newStableId(used) {
+  let id = Date.now();
+  while (used.has(String(id))) id += 1;
+  used.add(String(id));
+  return id;
+}
+
+function taskMatchKey(task) {
+  return String((task && task.name) || "").trim() + "\0" + String((task && task.due) || "");
+}
+
+function reuseIdsFromLocal(localData) {
+  if (!localData || !Array.isArray(localData.categories)) return;
+  const localByCat = {};
+  localData.categories.forEach(function (cat) {
+    const name = (cat && cat.name) || "";
+    localByCat[name] = localByCat[name] || [];
+    (cat.tasks || []).forEach(function (task) {
+      if (task && task.id !== undefined && task.id !== null && task.id !== "") {
+        localByCat[name].push(task);
+      }
+    });
+  });
+  const used = collectUsedIds();
+  categories.forEach(function (cat) {
+    const pool = (localByCat[cat.name] || []).slice();
+    (cat.tasks || []).forEach(function (task) {
+      if (!task || (task.id !== undefined && task.id !== null && task.id !== "")) return;
+      const key = taskMatchKey(task);
+      const idx = pool.findIndex(function (t) { return taskMatchKey(t) === key && !used.has(String(t.id)); });
+      if (idx !== -1) {
+        task.id = pool[idx].id;
+        used.add(String(task.id));
+        pool.splice(idx, 1);
+      }
+    });
+  });
+  if (Array.isArray(localData.archive)) {
+    const pool = localData.archive.filter(function (item) {
+      return item && item.id !== undefined && item.id !== null && item.id !== "";
+    }).slice();
+    archive.forEach(function (item) {
+      if (!item || (item.id !== undefined && item.id !== null && item.id !== "")) return;
+      const key = String(item.name || "") + "\0" + String(item.archivedDate || "");
+      const idx = pool.findIndex(function (t) {
+        return String(t.name || "") + "\0" + String(t.archivedDate || "") === key && !used.has(String(t.id));
+      });
+      if (idx !== -1) {
+        item.id = pool[idx].id;
+        used.add(String(item.id));
+        pool.splice(idx, 1);
+      }
+    });
+  }
+}
+
+function ensureIds() {
+  const used = collectUsedIds();
+  categories.forEach(function (cat) {
+    (cat.tasks || []).forEach(function (task) {
+      if (!task) return;
+      if (task.id === undefined || task.id === null || task.id === "") {
+        task.id = newStableId(used);
+      }
+    });
+  });
+  archive.forEach(function (item) {
+    if (!item) return;
+    if (item.id === undefined || item.id === null || item.id === "") {
+      item.id = newStableId(used);
+    }
+  });
+}
+
+function writeLocal() {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(currentState()));
+  } catch (err) {
+    console.warn("localStorage save failed", err);
+  }
+}
+
+function readLocal() {
+  try {
+    const saved = localStorage.getItem(STORAGE_KEY);
+    if (saved) return JSON.parse(saved);
+  } catch (err) {}
+  return null;
+}
+
+function snapshotLoaded(updated) {
+  lastLoadedUpdated = updated || null;
+  lastLoadedPayload = deepClone(currentState());
+  dirty = false;
+}
+
+function sameJson(a, b) {
+  return JSON.stringify(a) === JSON.stringify(b);
+}
+
+function mergeValues(baseVal, oursVal, theirsVal, path, conflicts) {
+  if (sameJson(oursVal, theirsVal)) return deepClone(oursVal);
+  if (sameJson(oursVal, baseVal)) return deepClone(theirsVal);
+  if (sameJson(theirsVal, baseVal)) return deepClone(oursVal);
+  conflicts.push(path);
+  return deepClone(theirsVal);
+}
+
+function indexByIdOrName(list, nameKey) {
+  const byId = new Map();
+  const byName = new Map();
+  (list || []).forEach(function (item, i) {
+    if (item && item.id !== undefined && item.id !== null && item.id !== "") {
+      byId.set(String(item.id), { item: item, index: i });
+    }
+    const n = item && item[nameKey];
+    if (n !== undefined && n !== null && !byName.has(String(n))) {
+      byName.set(String(n), { item: item, index: i });
+    }
+  });
+  return { byId: byId, byName: byName };
+}
+
+function findMatch(item, indexers, nameKey) {
+  if (item && item.id !== undefined && item.id !== null && item.id !== "" && indexers.byId.has(String(item.id))) {
+    return indexers.byId.get(String(item.id));
+  }
+  const n = item && item[nameKey];
+  if (n !== undefined && n !== null && indexers.byName.has(String(n))) {
+    return indexers.byName.get(String(n));
+  }
+  return null;
+}
+
+function mergeTaskLists(baseTasks, ourTasks, theirTasks, path, conflicts) {
+  const baseIdx = indexByIdOrName(baseTasks, "name");
+  const ourIdx = indexByIdOrName(ourTasks, "name");
+  const theirIdx = indexByIdOrName(theirTasks, "name");
+  const seenTheirs = new Set();
+  const seenOurs = new Set();
+  const merged = [];
+
+  function mark(set, item, i) {
+    set.add(item && item.id != null && item.id !== "" ? "id:" + item.id : "i:" + i);
+  }
+
+  (theirTasks || []).forEach(function (theirTask, i) {
+    const baseMatch = findMatch(theirTask, baseIdx, "name");
+    const ourMatch = findMatch(theirTask, ourIdx, "name") || (baseMatch ? findMatch(baseMatch.item, ourIdx, "name") : null);
+    if (ourMatch) {
+      merged.push(mergeObjects(baseMatch ? baseMatch.item : {}, ourMatch.item, theirTask, path + "/task", conflicts, ["id", "source"]));
+      mark(seenTheirs, theirTask, i);
+      mark(seenOurs, ourMatch.item, ourMatch.index);
+    } else if (!baseMatch) {
+      merged.push(deepClone(theirTask));
+      mark(seenTheirs, theirTask, i);
+    } else {
+      // Present in base and theirs, missing from ours — we deleted it.
+      // If theirs changed the task vs base, that's a conflict.
+      if (!sameJson(normalizedTask(baseMatch.item), normalizedTask(theirTask))) {
+        conflicts.push(path + "/task-deleted-but-changed-elsewhere");
+      }
+      mark(seenTheirs, theirTask, i);
+    }
+  });
+
+  (ourTasks || []).forEach(function (ourTask, i) {
+    const token = ourTask && ourTask.id != null && ourTask.id !== "" ? "id:" + ourTask.id : "i:" + i;
+    if (seenOurs.has(token)) return;
+    const baseMatch = findMatch(ourTask, baseIdx, "name");
+    const theirMatch = findMatch(ourTask, theirIdx, "name") || (baseMatch ? findMatch(baseMatch.item, theirIdx, "name") : null);
+    if (theirMatch) return;
+    if (!baseMatch) {
+      merged.push(deepClone(ourTask));
+    } else if (!sameJson(normalizedTask(baseMatch.item), normalizedTask(ourTask))) {
+      conflicts.push(path + "/task-changed-but-deleted-elsewhere");
+    }
+  });
+
+  return merged;
+}
+
+function normalizedTask(task) {
+  const copy = deepClone(task || {});
+  return copy;
+}
+
+function mergeObjects(baseObj, oursObj, theirsObj, path, conflicts, preferKeep) {
+  const keys = {};
+  [baseObj, oursObj, theirsObj].forEach(function (obj) {
+    Object.keys(obj || {}).forEach(function (k) { keys[k] = true; });
+  });
+  const out = {};
+  Object.keys(keys).forEach(function (k) {
+    if (k === "tasks") return;
+    out[k] = mergeValues(
+      baseObj ? baseObj[k] : undefined,
+      oursObj ? oursObj[k] : undefined,
+      theirsObj ? theirsObj[k] : undefined,
+      path + "." + k,
+      conflicts
+    );
+  });
+  (preferKeep || []).forEach(function (k) {
+    if (out[k] === undefined || out[k] === null || out[k] === "") {
+      out[k] = (oursObj && oursObj[k] != null && oursObj[k] !== "") ? oursObj[k]
+        : (theirsObj && theirsObj[k] != null && theirsObj[k] !== "") ? theirsObj[k]
+        : (baseObj && baseObj[k]);
+    }
+  });
+  return out;
+}
+
+function mergeArchives(baseArchive, ourArchive, theirArchive, conflicts) {
+  if (sameJson(ourArchive, theirArchive)) return deepClone(ourArchive);
+  if (sameJson(ourArchive, baseArchive)) return deepClone(theirArchive);
+  if (sameJson(theirArchive, baseArchive)) return deepClone(ourArchive);
+  // Both changed: keep all unique entries (append-only friendly).
+  const out = [];
+  const seen = new Set();
+  function addAll(list) {
+    (list || []).forEach(function (item) {
+      const key = item && item.id != null && item.id !== ""
+        ? "id:" + item.id
+        : JSON.stringify({
+            name: item && item.name,
+            archivedDate: item && item.archivedDate,
+            categoryName: item && item.categoryName,
+            originalDue: item && item.originalDue
+          });
+      if (seen.has(key)) return;
+      seen.add(key);
+      out.push(deepClone(item));
+    });
+  }
+  addAll(theirArchive);
+  addAll(ourArchive);
+  return out;
+}
+
+function tryMerge(baseState, ourState, theirState) {
+  const conflicts = [];
+  const merged = Object.assign({}, theirState, ourState, theirState);
+  merged.app = APP_NAME;
+  merged.overallTargetDate = mergeValues(baseState.overallTargetDate, ourState.overallTargetDate, theirState.overallTargetDate, "overallTargetDate", conflicts);
+  merged.bufferDays = mergeValues(baseState.bufferDays, ourState.bufferDays, theirState.bufferDays, "bufferDays", conflicts);
+  merged.archive = mergeArchives(baseState.archive, ourState.archive, theirState.archive, conflicts);
+
+  const baseIdx = indexByIdOrName(baseState.categories, "name");
+  const ourIdx = indexByIdOrName(ourState.categories, "name");
+  const theirIdx = indexByIdOrName(theirState.categories, "name");
+  const seenOurs = new Set();
+  const categoriesMerged = [];
+
+  (theirState.categories || []).forEach(function (theirCat) {
+    const baseMatch = findMatch(theirCat, baseIdx, "name");
+    const ourMatch = findMatch(theirCat, ourIdx, "name") || (baseMatch ? findMatch(baseMatch.item, ourIdx, "name") : null);
+    if (ourMatch) {
+      const cat = mergeObjects(baseMatch ? baseMatch.item : {}, ourMatch.item, theirCat, "category:" + (theirCat.name || ""), conflicts, ["id"]);
+      cat.tasks = mergeTaskLists(
+        baseMatch ? baseMatch.item.tasks : [],
+        ourMatch.item.tasks || [],
+        theirCat.tasks || [],
+        "category:" + (theirCat.name || ""),
+        conflicts
+      );
+      categoriesMerged.push(cat);
+      seenOurs.add(ourMatch.index);
+    } else if (!baseMatch) {
+      categoriesMerged.push(deepClone(theirCat));
+    } else if (!sameJson(baseMatch.item, theirCat)) {
+      conflicts.push("category-deleted-but-changed-elsewhere:" + (theirCat.name || ""));
+    }
+  });
+
+  (ourState.categories || []).forEach(function (ourCat, i) {
+    if (seenOurs.has(i)) return;
+    const baseMatch = findMatch(ourCat, baseIdx, "name");
+    const theirMatch = findMatch(ourCat, theirIdx, "name") || (baseMatch ? findMatch(baseMatch.item, theirIdx, "name") : null);
+    if (theirMatch) return;
+    if (!baseMatch) {
+      categoriesMerged.push(deepClone(ourCat));
+    } else if (!sameJson(baseMatch.item, ourCat)) {
+      conflicts.push("category-changed-but-deleted-elsewhere:" + (ourCat.name || ""));
+    }
+  });
+
+  merged.categories = categoriesMerged;
+  return { ok: conflicts.length === 0, conflicts: conflicts, state: merged };
+}
+
+async function getPinnedRecord() {
+  return await pb.collection(PB_COLLECTION).getOne(TRACKER_RECORD_ID);
+}
+
+async function loadFromCloud() {
+  const record = await getPinnedRecord();
+  applyState(record.state || {});
+  const local = readLocal();
+  reuseIdsFromLocal(local);
+  ensureIds();
+  writeLocal();
+  snapshotLoaded(record.updated);
+  setSyncStatus("Synced with cloud");
+  return record;
+}
+
+async function loadData() {
+  try {
+    await loadFromCloud();
+    return;
+  } catch (err) {
+    console.warn("PocketBase load failed, falling back to localStorage", err);
+  }
+  const local = readLocal();
+  if (local) {
+    applyState(local);
+    ensureIds();
+    lastLoadedUpdated = null;
+    lastLoadedPayload = deepClone(currentState());
+    dirty = false;
+    setSyncStatus("Offline — using this device's copy");
+    return;
+  }
+  categories = [];
+  archive = [];
+  overallTargetDate = "";
+  bufferDays = 14;
+  extraState = {};
+  lastLoadedUpdated = null;
+  lastLoadedPayload = deepClone(currentState());
+  dirty = false;
+  setSyncStatus("Couldn't load the list from the cloud, and there's no copy on this device");
+}
+
+async function saveData() {
+  ensureIds();
+  writeLocal();
+  dirty = true;
+  if (saveInFlight) return;
+  saveInFlight = true;
+  try {
+    await saveDataOnce();
+  } finally {
+    saveInFlight = false;
+  }
+}
+
+async function saveDataOnce() {
+  const payload = currentState();
+  let record;
+  try {
+    record = await getPinnedRecord();
+  } catch (err) {
+    console.warn("PocketBase save failed (data still saved on this device)", err);
+    setSyncStatus("Saved on this device — cloud sync paused");
+    return;
+  }
+
+  if (!lastLoadedUpdated || record.updated !== lastLoadedUpdated) {
+    var merge;
+    try {
+      merge = tryMerge(lastLoadedPayload || {}, payload, record.state || {});
+    } catch (mergeErr) {
+      console.warn("Conflict merge failed", mergeErr);
+      merge = { ok: false, conflicts: [String(mergeErr && mergeErr.message || mergeErr)], state: null };
+    }
+    if (merge.ok) {
+      applyState(merge.state);
+      ensureIds();
+      writeLocal();
+      lastLoadedUpdated = record.updated;
+      lastLoadedPayload = deepClone(record.state || {});
+      lastLoadedPayload.app = APP_NAME;
+      renderAll();
+      setSyncStatus("Updated from another device, then kept your change");
+    } else {
+      applyState(record.state || {});
+      reuseIdsFromLocal({ categories: payload.categories, archive: payload.archive });
+      ensureIds();
+      writeLocal();
+      snapshotLoaded(record.updated);
+      renderAll();
+      const message = "This list was updated on another device or tab. I loaded the latest version so nothing was overwritten. Please make your change again.";
+      setSyncStatus("Loaded the latest version from the cloud");
+      alert(message);
+      return;
+    }
+  }
+
+  try {
+    const saved = await pb.collection(PB_COLLECTION).update(TRACKER_RECORD_ID, { state: currentState() });
+    writeLocal();
+    snapshotLoaded(saved && saved.updated ? saved.updated : (record && record.updated));
+    setSyncStatus("Synced just now");
+  } catch (err) {
+    console.warn("PocketBase save failed (data still saved on this device)", err);
+    setSyncStatus("Saved on this device — cloud sync paused");
+  }
+}
+
+function updateOverallTarget() {
+  const input = document.getElementById("overallTargetDate");
+  if (input) {
+    overallTargetDate = input.value;
+    renderAll();
+    saveData();
+  }
+}
+
+function updateBufferDays() {
+  const input = document.getElementById("bufferDays");
+  if (input) {
+    bufferDays = parseInt(input.value, 10) || 0;
+    if (bufferDays < 0) bufferDays = 0;
+    if (bufferDays > 90) bufferDays = 90;
+    input.value = bufferDays;
+    renderAll();
+    saveData();
+  }
+}
+
+function sortTasks(tasks) {
+  return tasks.sort(function (a, b) {
+    const priorityOrder = { A: 1, B: 2, C: 3 };
+    const prioA = priorityOrder[a.abc] || 4;
+    const prioB = priorityOrder[b.abc] || 4;
+    if (prioA !== prioB) return prioA - prioB;
+    if (!a.due) return 1;
+    if (!b.due) return -1;
+    return new Date(a.due) - new Date(b.due);
+  });
+}
+
+function sortCategoryTasks(catIndex) {
+  if (categories[catIndex] && categories[catIndex].tasks) {
+    categories[catIndex].tasks = sortTasks(categories[catIndex].tasks);
+  }
+}
+
+function updateSummaryBar() {
+  const bar = document.getElementById("summary-bar");
+  let totalTasks = 0, urgentATasks = 0, worstScore = 0;
+  categories.forEach(function (cat) {
+    if (!cat.tasks) return;
+    totalTasks += cat.tasks.length;
+    cat.tasks.forEach(function (task) {
+      if (task.abc === "A") {
+        const info = getTaskColorAndScore(task);
+        if (info.score >= 60) urgentATasks++;
+        if (info.score > worstScore) worstScore = info.score;
+      }
+    });
+  });
+  let urgencyText = "All clear", urgencyColor = "#16a34a";
+  if (worstScore >= 75) { urgencyText = "High urgency"; urgencyColor = "#7c3aed"; }
+  else if (worstScore >= 60) { urgencyText = "Needs attention"; urgencyColor = "#dc2626"; }
+  else if (worstScore >= 40) { urgencyText = "Moderate"; urgencyColor = "#ea580c"; }
+  let overallInfo = "";
+  if (overallTargetDate) {
+    const today = new Date(); today.setHours(0, 0, 0, 0);
+    const target = new Date(overallTargetDate);
+    target.setDate(target.getDate() + (bufferDays || 0));
+    const daysToTarget = Math.ceil((target - today) / (1000 * 60 * 60 * 24));
+    const label = daysToTarget < 0 ? "Target passed" : daysToTarget + " days to target (buffered)";
+    overallInfo = '<div class="summary-item"><span style="color:#67e8f9; font-weight:700;">' + label + "</span></div>";
+  }
+  bar.innerHTML =
+    '<div class="summary-item"><span class="summary-number">' + totalTasks + '</span> <span class="summary-label">Active Tasks</span></div>' +
+    '<div class="summary-item"><span class="summary-number" style="color:#dc2626">' + urgentATasks + '</span> <span class="summary-label">Urgent A Tasks</span></div>' +
+    '<div class="summary-item"><span style="color:' + urgencyColor + '; font-weight:700;">' + urgencyText + '</span></div>' +
+    overallInfo;
+}
+
+function getTaskColorAndScore(task) {
+  if (!task.due) return { color: "#64748b", score: 0, label: "No date" };
+  const today = new Date(); today.setHours(0, 0, 0, 0);
+  const dueDate = new Date(task.due);
+  const effectiveDue = new Date(dueDate);
+  effectiveDue.setDate(effectiveDue.getDate() + (bufferDays || 0));
+  const daysLeft = Math.ceil((effectiveDue - today) / (1000 * 60 * 60 * 24));
+  if (daysLeft < 0) return { color: "#7c3aed", score: 100, label: "Expired" };
+  if (daysLeft <= 7) return { color: "#dc2626", score: 80, label: daysLeft + " days" };
+  if (daysLeft <= 14) return { color: "#ea580c", score: 55, label: daysLeft + " days" };
+  if (daysLeft <= 30) return { color: "#ca8a04", score: 30, label: daysLeft + " days" };
+  return { color: "#16a34a", score: 10, label: daysLeft + " days" };
+}
+
+function getCategoryColor(category) {
+  if (!category.tasks || category.tasks.length === 0) return { color: "#475569", avgScore: 0 };
+  let totalWeighted = 0, totalWeight = 0;
+  category.tasks.forEach(function (task) {
+    const info = getTaskColorAndScore(task);
+    const weight = task.abc === "A" ? 3 : task.abc === "B" ? 2 : 1;
+    totalWeighted += info.score * weight;
+    totalWeight += weight;
+  });
+  const avg = totalWeight > 0 ? totalWeighted / totalWeight : 0;
+  let color = "#16a34a";
+  if (avg >= 75) color = "#7c3aed";
+  else if (avg >= 60) color = "#dc2626";
+  else if (avg >= 40) color = "#ea580c";
+  else if (avg >= 20) color = "#ca8a04";
+  return { color: color, avgScore: Math.round(avg) };
+}
+
+function getOverallColorAndStatus() {
+  let timeScore = 0, daysToTarget = null;
+  if (overallTargetDate) {
+    const today = new Date(); today.setHours(0, 0, 0, 0);
+    const target = new Date(overallTargetDate);
+    target.setDate(target.getDate() + (bufferDays || 0));
+    daysToTarget = Math.ceil((target - today) / (1000 * 60 * 60 * 24));
+    if (daysToTarget < 0) timeScore = 100;
+    else if (daysToTarget <= 30) timeScore = 80;
+    else if (daysToTarget <= 90) timeScore = 55;
+    else if (daysToTarget <= 180) timeScore = 30;
+    else timeScore = 10;
+  }
+  let catTotal = 0, catCount = 0;
+  categories.forEach(function (cat) {
+    const info = getCategoryColor(cat);
+    if (cat.tasks && cat.tasks.length > 0) {
+      catTotal += info.avgScore;
+      catCount++;
+    }
+  });
+  const avgCatScore = catCount > 0 ? catTotal / catCount : 0;
+  const finalScore = overallTargetDate ? Math.round((timeScore * 0.4) + (avgCatScore * 0.6)) : Math.round(avgCatScore);
+  let color = "#16a34a", status = "On track";
+  if (finalScore >= 75) { color = "#7c3aed"; status = "Critical"; }
+  else if (finalScore >= 60) { color = "#dc2626"; status = "Needs attention"; }
+  else if (finalScore >= 40) { color = "#ea580c"; status = "Moderate pressure"; }
+  else if (finalScore >= 20) { color = "#ca8a04"; status = "Watch closely"; }
+  return { color: color, status: status, finalScore: finalScore, daysToTarget: daysToTarget };
+}
+
+function renderAll() {
+  const targetInput = document.getElementById("overallTargetDate");
+  if (targetInput) targetInput.value = overallTargetDate || "";
+  const bufferInput = document.getElementById("bufferDays");
+  if (bufferInput) bufferInput.value = bufferDays;
+  const overall = getOverallColorAndStatus();
+  const outerCard = document.getElementById("outer-ring-card");
+  const statusEl = document.getElementById("outer-ring-status");
+  if (outerCard) outerCard.style.borderColor = overall.color;
+  if (statusEl) {
+    statusEl.textContent = overall.status;
+    statusEl.style.background = overall.color;
+    statusEl.style.color = (overall.finalScore >= 40) ? "#fff" : "#0f172a";
+  }
+  const container = document.getElementById("categories-container");
+  container.innerHTML = "";
+  categories.forEach(function (cat, catIndex) {
+    sortCategoryTasks(catIndex);
+    const catColor = getCategoryColor(cat);
+    const block = document.createElement("div");
+    block.className = "category-block";
+    block.style.borderColor = catColor.color;
+    let tasksHTML = cat.tasks.length === 0 ? '<div class="empty-state">No tasks yet.</div>' : cat.tasks.map(function (task, taskIndex) {
+      const info = getTaskColorAndScore(task);
+      return '<div class="task-card" style="border-left-color:' + info.color + '">' +
+        '<div class="task-name">' + task.name + "</div>" +
+        '<div class="task-controls">' +
+          '<select onchange="updateTaskABC(' + catIndex + ", " + taskIndex + ', this.value)">' +
+            '<option value="A"' + (task.abc === "A" ? " selected" : "") + ">A — Critical</option>" +
+            '<option value="B"' + (task.abc === "B" ? " selected" : "") + ">B — Important</option>" +
+            '<option value="C"' + (task.abc === "C" ? " selected" : "") + ">C — Nice to have</option>" +
+          "</select>" +
+          '<input type="date" value="' + (task.due || "") + '" onchange="updateTaskDate(' + catIndex + ", " + taskIndex + ', this.value)">' +
+          '<div style="display:flex;gap:4px;">' +
+            '<button class="snooze-btn" onclick="snoozeTask(' + catIndex + ", " + taskIndex + ', 7)">+7d</button>' +
+            '<button class="snooze-btn" onclick="snoozeTask(' + catIndex + ", " + taskIndex + ', 14)">+14d</button>' +
+            '<button class="snooze-btn" onclick="snoozeTask(' + catIndex + ", " + taskIndex + ', 30)">+30d</button>' +
+          "</div>" +
+          '<div style="display:flex;align-items:center;gap:8px;min-width:110px;">' +
+            '<div class="color-dot" style="background:' + info.color + '"></div>' +
+            '<span style="font-size:0.9em;">' + info.label + "</span>" +
+          "</div>" +
+          '<button class="delete-task" onclick="deleteTask(' + catIndex + ", " + taskIndex + ')">×</button>' +
+        "</div>" +
+      "</div>";
+    }).join("");
+    block.innerHTML =
+      '<div class="category-header">' +
+        "<div>" +
+          '<h2 class="category-title" style="color:' + catColor.color + '">' + cat.name + "</h2>" +
+          '<div class="stats">Target: ' + (cat.targetDate || "—") + " • Weighted urgency: " + catColor.avgScore + "</div>" +
+        "</div>" +
+        "<div>" +
+          '<button onclick="addTaskToCategory(' + catIndex + ')" class="add-btn" style="padding:8px 16px; font-size:0.95em;">+ Add Task</button>' +
+          '<button onclick="deleteCategory(' + catIndex + ')" class="add-btn" style="background:#7f1d1d; padding:8px 14px; font-size:0.95em;">Delete Category</button>' +
+        "</div>" +
+      "</div>" +
+      '<div class="category-color-bar" style="background:' + catColor.color + "; width:" + Math.max(12, catColor.avgScore) + '%;"></div>' +
+      "<div>" + tasksHTML + "</div>";
+    container.appendChild(block);
+  });
+  updateSummaryBar();
+  renderArchive();
+}
+
+function renderArchive() {
+  const list = document.getElementById("archive-list");
+  list.innerHTML = archive.length === 0
+    ? '<div class="empty-state" style="background:#334155; margin:0;">No archived tasks yet.</div>'
+    : archive.slice().reverse().map(function (item) {
+        const date = new Date(item.archivedDate).toLocaleDateString();
+        return '<div class="archive-task">' +
+          '<div style="flex:1;"><strong>' + item.name + "</strong><br>" +
+          '<span class="archive-meta">From: ' + item.categoryName + " • Original due: " + (item.originalDue || "—") + " • Archived: " + date + "</span></div>" +
+          '<div style="color:#64748b; font-size:0.9em;">' + item.abc + "</div>" +
+        "</div>";
+      }).join("");
+}
+
+function addCategory() {
+  const name = prompt("Category name?");
+  if (!name) return;
+  const target = prompt("Target date? (YYYY-MM-DD)", "2026-12-31");
+  categories.push({ id: Date.now(), name: name.trim(), targetDate: target, tasks: [] });
+  renderAll();
+  saveData();
+}
+
+function deleteCategory(catIndex) {
+  if (!confirm("Delete category and archive all tasks?")) return;
+  const cat = categories[catIndex];
+  cat.tasks.forEach(function (t) {
+    archive.push(Object.assign({}, t, { categoryName: cat.name, originalDue: t.due, archivedDate: new Date().toISOString() }));
+  });
+  categories.splice(catIndex, 1);
+  renderAll();
+  saveData();
+}
+
+function addTaskToCategory(catIndex) {
+  const name = prompt("Task name?");
+  if (!name) return;
+  const due = prompt("Due date?", "2026-09-30");
+  const abc = (prompt("Priority A/B/C?", "B") || "B").toUpperCase();
+  const used = collectUsedIds();
+  categories[catIndex].tasks.push({ id: newStableId(used), name: name.trim(), due: due, abc: abc });
+  sortCategoryTasks(catIndex);
+  renderAll();
+  saveData();
+}
+
+function updateTaskDate(catIndex, taskIndex, newDate) {
+  categories[catIndex].tasks[taskIndex].due = newDate;
+  sortCategoryTasks(catIndex);
+  renderAll();
+  saveData();
+}
+
+function updateTaskABC(catIndex, taskIndex, newABC) {
+  categories[catIndex].tasks[taskIndex].abc = newABC;
+  sortCategoryTasks(catIndex);
+  renderAll();
+  saveData();
+}
+
+function snoozeTask(catIndex, taskIndex, days) {
+  const task = categories[catIndex].tasks[taskIndex];
+  const d = task.due ? new Date(task.due) : new Date();
+  d.setDate(d.getDate() + days);
+  task.due = d.toISOString().split("T")[0];
+  sortCategoryTasks(catIndex);
+  renderAll();
+  saveData();
+}
+
+function deleteTask(catIndex, taskIndex) {
+  const cat = categories[catIndex];
+  const task = cat.tasks[taskIndex];
+  archive.push(Object.assign({}, task, { categoryName: cat.name, originalDue: task.due, archivedDate: new Date().toISOString() }));
+  cat.tasks.splice(taskIndex, 1);
+  renderAll();
+  saveData();
+}
+
+function importData() {
+  const raw = document.getElementById("import-json").value.trim();
+  if (!raw) { alert("Please paste JSON first."); return; }
+  const mode = document.querySelector('input[name="importMode"]:checked').value;
+  try {
+    const imported = JSON.parse(raw);
+    if (!imported.categories || !Array.isArray(imported.categories)) {
+      alert("Invalid format. Make sure you're using JSON from the Plan Builder or Structured Planning skill.");
+      return;
+    }
+    if (mode === "replace") {
+      if (!confirm("This will REPLACE all your current categories and tasks. Continue?")) return;
+      categories = imported.categories;
+      alert("Import successful! All data replaced.");
+    } else {
+      if (!confirm("This will ADD the imported categories/tasks to your existing list. Continue?")) return;
+      imported.categories.forEach(function (importedCat) {
+        const existingCat = categories.find(function (c) { return c.name === importedCat.name; });
+        if (existingCat) {
+          importedCat.tasks.forEach(function (newTask) {
+            const taskExists = existingCat.tasks.some(function (t) { return t.name === newTask.name; });
+            if (!taskExists) existingCat.tasks.push(newTask);
+          });
+        } else {
+          categories.push(importedCat);
+        }
+      });
+      alert("Import successful! New data merged.");
+    }
+    ensureIds();
+    renderAll();
+    saveData();
+    document.getElementById("import-json").value = "";
+  } catch (e) {
+    alert("Error parsing JSON. Please check the format.");
+  }
+}
+
+function clearImportBox() {
+  document.getElementById("import-json").value = "";
+}
+
+function exportCurrentData() {
+  const data = { categories: categories, archive: archive };
+  const json = JSON.stringify(data, null, 2);
+  const blob = new Blob([json], { type: "application/json" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = "NC_Move_Backup_" + new Date().toISOString().slice(0, 10) + ".json";
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+function exportArchive() {
+  if (archive.length === 0) { alert("Archive is empty."); return; }
+  window.print();
+}
+
+document.addEventListener("visibilitychange", function () {
+  if (document.visibilityState !== "visible") return;
+  if (isTyping() || dirty || saveInFlight) return;
+  loadData().then(function () { renderAll(); }).catch(function (err) {
+    console.warn("Visibility reload failed", err);
+  });
+});
+
+async function init() {
+  await loadData();
+  renderAll();
+}
+
+init();
