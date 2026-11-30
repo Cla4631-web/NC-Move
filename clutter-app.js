@@ -3,6 +3,8 @@ const LEGACY_KEY = "asheville-clutter-clear-v1";
 const PB_URL = "https://pocketbase-production-3bdd.up.railway.app";
 const PB_COLLECTION = "tracker_data";
 const CLUTTER_RECORD_ID = "yxsmakutx6w4akl";
+const TRACKER_RECORD_ID = "daixq15tx1rljkk";
+const TASK_SOURCE = "asheville-clutter-clear";
 const pb = new PocketBase(PB_URL);
 
 let pbRecordId = CLUTTER_RECORD_ID;
@@ -10,6 +12,8 @@ let data = {
   title: "Clutter Clear",
   items: []
 };
+let sentIds = {};
+let sendInFlight = {};
 
 function setSyncStatus(msg) {
   const el = document.getElementById("sync-status");
@@ -177,6 +181,7 @@ async function load(fromRefresh) {
   }
   data.items = normalizeItems(data.items);
   render();
+  refreshSentFromTracker();
 }
 
 function localItemsHaveData(local) {
@@ -333,14 +338,24 @@ function render() {
     return;
   }
   list.innerHTML = data.items.map(function (item) {
+    var onList = isOnMyList(item.id);
+    var sending = !!sendInFlight[String(item.id)];
+    var action;
+    if (onList) {
+      action = '<span class="on-my-list">On my list</span>';
+    } else if (sending) {
+      action = '<button type="button" class="send-to-list" disabled>Sending…</button>';
+    } else {
+      action = '<button type="button" class="send-to-list" onclick="sendItemToMyList(' + item.id + ')">Send to my list</button>';
+    }
     return '<li class="item ' + (item.completed ? "completed" : "") + '">' +
       '<input type="checkbox" ' + (item.completed ? "checked" : "") +
       ' onchange="toggleItem(' + item.id + ')" />' +
-      '<div><div class="item-name">' + escapeHtml(item.name) + '</div>' +
+      '<div class="item-main"><div class="item-name">' + escapeHtml(item.name) + '</div>' +
       '<div class="item-meta">' +
       (item.location ? escapeHtml(item.location) : "") +
       (item.completed && item.completedDate ? " \u2022 Cleared " + item.completedDate : "") +
-      '</div></div></li>';
+      '</div></div>' + action + '</li>';
   }).join("");
 }
 
@@ -351,6 +366,173 @@ function escapeHtml(str) {
     .replace(/>/g, "\u0026gt;")
     .replace(/"/g, "\u0026quot;");
 }
+
+// --- send-to-list helpers (pure) ---
+function collectTrackerUsedIds(state) {
+  const used = {};
+  function add(id) {
+    if (id !== undefined && id !== null && id !== "") used[String(id)] = true;
+  }
+  ((state && state.categories) || []).forEach(function (cat) {
+    (cat && cat.tasks || []).forEach(function (task) { add(task && task.id); });
+  });
+  ((state && state.archive) || []).forEach(function (item) { add(item && item.id); });
+  return used;
+}
+
+function newTrackerTaskId(used) {
+  used = used || {};
+  let id = Date.now();
+  while (used[String(id)]) id += 1;
+  used[String(id)] = true;
+  return id;
+}
+
+function findSentSourceItemIds(state) {
+  const ids = {};
+  function scan(tasks) {
+    (tasks || []).forEach(function (task) {
+      if (task && task.source === TASK_SOURCE && task.sourceItemId !== undefined && task.sourceItemId !== null && task.sourceItemId !== "") {
+        ids[String(task.sourceItemId)] = true;
+      }
+    });
+  }
+  ((state && state.categories) || []).forEach(function (cat) {
+    scan(cat && cat.tasks);
+  });
+  scan((state && state.archive) || []);
+  return ids;
+}
+
+function alreadyOnList(state, clutterItemId) {
+  return !!findSentSourceItemIds(state)[String(clutterItemId)];
+}
+
+function isOnMyList(clutterItemId) {
+  return !!sentIds[String(clutterItemId)];
+}
+
+function categorySendScore(name) {
+  const n = String(name || "").toLowerCase();
+  if (/clutter|declutter/.test(n)) return 3;
+  if (/\bclear\b/.test(n)) return 2;
+  if (/prep/.test(n)) return 1;
+  return 0;
+}
+
+function pickSendCategoryIndex(state) {
+  const cats = (state && state.categories) || [];
+  if (!cats.length) return -1;
+  let bestIdx = 0;
+  let bestScore = -1;
+  cats.forEach(function (cat, i) {
+    const score = categorySendScore(cat && cat.name);
+    if (score > bestScore) {
+      bestScore = score;
+      bestIdx = i;
+    }
+  });
+  return bestIdx;
+}
+
+function buildSentTaskName(item) {
+  const name = String((item && item.name) || "Unnamed item").trim() || "Unnamed item";
+  const location = String((item && item.location) || "").trim();
+  return location ? name + " (" + location + ")" : name;
+}
+
+function appendItemToTrackerState(state, item) {
+  if (!item) {
+    return { ok: false, already: false, message: "That item is no longer on this list. Nothing was sent.", state: null };
+  }
+  if (!state || !Array.isArray(state.categories) || state.categories.length === 0) {
+    return { ok: false, already: false, message: "Task Tracker doesn't have a list to add this to yet. Nothing was sent.", state: null };
+  }
+  const next = JSON.parse(JSON.stringify(state));
+  if (alreadyOnList(next, item.id)) {
+    return { ok: true, already: true, message: "Already on your list", state: next };
+  }
+  const catIndex = pickSendCategoryIndex(next);
+  if (catIndex < 0) {
+    return { ok: false, already: false, message: "Task Tracker doesn't have a list to add this to yet. Nothing was sent.", state: null };
+  }
+  const cat = next.categories[catIndex];
+  if (!Array.isArray(cat.tasks)) cat.tasks = [];
+  const used = collectTrackerUsedIds(next);
+  const task = {
+    id: newTrackerTaskId(used),
+    name: buildSentTaskName(item),
+    due: "",
+    abc: "C",
+    notes: (item.location ? "From Clutter Clear — " + item.location : "From Clutter Clear"),
+    source: TASK_SOURCE,
+    sourceItemId: item.id
+  };
+  cat.tasks.push(task);
+  return { ok: true, already: false, message: "Sent to your list", state: next, categoryName: cat.name, task: task };
+}
+
+async function refreshSentFromTracker() {
+  try {
+    const record = await pb.collection(PB_COLLECTION).getOne(TRACKER_RECORD_ID);
+    sentIds = findSentSourceItemIds(record && record.state);
+    render();
+  } catch (err) {
+    console.warn("Could not check Task Tracker for sent items", err);
+  }
+}
+
+async function sendItemToMyList(itemId) {
+  itemId = Number(itemId);
+  const key = String(itemId);
+  if (sendInFlight[key] || isOnMyList(itemId)) return;
+  const item = data.items.find(function (i) { return Number(i.id) === itemId; });
+  if (!item) {
+    alert("That item is no longer on this list. Nothing was sent.");
+    return;
+  }
+  sendInFlight[key] = true;
+  render();
+  try {
+    const first = await pb.collection(PB_COLLECTION).getOne(TRACKER_RECORD_ID);
+    if (!first || !first.state || !Array.isArray(first.state.categories)) {
+      alert("Couldn't reach Task Tracker right now. Nothing was sent. Please try again.");
+      return;
+    }
+    let result = appendItemToTrackerState(first.state, item);
+    if (result.already) {
+      sentIds[key] = true;
+      showToast("Already on your list");
+      return;
+    }
+    if (!result.ok) {
+      alert(result.message || "Couldn't send that item right now. Nothing was sent.");
+      return;
+    }
+    const fresh = await pb.collection(PB_COLLECTION).getOne(TRACKER_RECORD_ID);
+    if (!fresh || fresh.updated !== first.updated) {
+      if (fresh && fresh.state && alreadyOnList(fresh.state, item.id)) {
+        sentIds[key] = true;
+        showToast("Already on your list");
+        return;
+      }
+      alert("Task Tracker was just updated somewhere else. Nothing was sent. Please try again.");
+      if (fresh && fresh.state) sentIds = Object.assign(sentIds, findSentSourceItemIds(fresh.state));
+      return;
+    }
+    await pb.collection(PB_COLLECTION).update(TRACKER_RECORD_ID, { state: result.state });
+    sentIds[key] = true;
+    showToast("Sent to your list");
+  } catch (err) {
+    console.warn("Send to Task Tracker failed", err);
+    alert("Couldn't send that item right now. Nothing was sent. Please try again.");
+  } finally {
+    delete sendInFlight[key];
+    render();
+  }
+}
+// --- end send-to-list helpers ---
+
 
 document.addEventListener("visibilitychange", function () {
   if (document.visibilityState === "visible") load(true);
