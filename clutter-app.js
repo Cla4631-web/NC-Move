@@ -238,6 +238,7 @@ function toggleItem(id) {
     : null;
   save();
   render();
+  if (isOnMyList(item.id)) syncDoneToTracker(item);
 }
 
 function clearList() {
@@ -326,19 +327,28 @@ function printCompleted() {
   window.print();
 }
 
+function updateSentCounter() {
+  const el = document.getElementById("sent-counter");
+  if (!el) return;
+  const n = sentCountFromCache();
+  el.textContent = n === 1 ? "1 sent to my list" : n + " sent to my list";
+}
+
 function render() {
   const list = document.getElementById("item-list");
   const total = data.items.length;
-  const done = data.items.filter(function (i) { return i.completed; }).length;
+  const done = data.items.filter(function (i) { return isItemDone(i); }).length;
   const pct = total === 0 ? 0 : Math.round((done / total) * 100);
   document.getElementById("progress-fill").style.width = pct + "%";
   document.getElementById("progress-text").textContent = done + " of " + total + " cleared";
+  updateSentCounter();
   if (total === 0) {
     list.innerHTML = '<li class="empty">No items yet. Add one above.</li>';
     return;
   }
   list.innerHTML = data.items.map(function (item) {
     var onList = isOnMyList(item.id);
+    var itemDone = isItemDone(item);
     var sending = !!sendInFlight[String(item.id)];
     var action;
     if (onList) {
@@ -348,13 +358,16 @@ function render() {
     } else {
       action = '<button type="button" class="send-to-list" onclick="sendItemToMyList(' + item.id + ')">Send to my list</button>';
     }
-    return '<li class="item ' + (item.completed ? "completed" : "") + '">' +
-      '<input type="checkbox" ' + (item.completed ? "checked" : "") +
-      ' onchange="toggleItem(' + item.id + ')" />' +
+    var classes = "item";
+    if (itemDone) classes += " completed";
+    if (onList) classes += " on-list";
+    if (itemDone || onList) classes += " dimmed";
+    return '<li class="' + classes + '">' +
+      '<button type="button" class="done-toggle' + (itemDone ? " is-done" : "") + '" aria-pressed="' + (itemDone ? "true" : "false") + '" onclick="toggleItem(' + item.id + ')">Done</button>' +
       '<div class="item-main"><div class="item-name">' + escapeHtml(item.name) + '</div>' +
       '<div class="item-meta">' +
       (item.location ? escapeHtml(item.location) : "") +
-      (item.completed && item.completedDate ? " \u2022 Cleared " + item.completedDate : "") +
+      (itemDone && item.completedDate ? " \u2022 Cleared " + item.completedDate : "") +
       '</div></div>' + action + '</li>';
   }).join("");
 }
@@ -412,6 +425,40 @@ function isOnMyList(clutterItemId) {
   return !!sentIds[String(clutterItemId)];
 }
 
+function countSentToTracker(state) {
+  return Object.keys(findSentSourceItemIds(state)).length;
+}
+
+function sentCountFromCache() {
+  return Object.keys(sentIds).length;
+}
+
+function isItemDone(item) {
+  return !!(item && (item.completed || item.done));
+}
+
+function setDoneOnTrackerState(state, clutterItemId, done) {
+  if (!state || !Array.isArray(state.categories)) {
+    return { ok: false, found: false, message: "Couldn't update the master list right now. Your Clutter Clear change was still saved.", state: null };
+  }
+  const next = JSON.parse(JSON.stringify(state));
+  var found = 0;
+  function apply(tasks) {
+    (tasks || []).forEach(function (task) {
+      if (task && task.source === TASK_SOURCE && task.sourceItemId !== undefined && task.sourceItemId !== null && task.sourceItemId !== "" && String(task.sourceItemId) === String(clutterItemId)) {
+        task.done = !!done;
+        found += 1;
+      }
+    });
+  }
+  (next.categories || []).forEach(function (cat) { apply(cat && cat.tasks); });
+  apply(next.archive);
+  if (!found) {
+    return { ok: true, found: false, message: "Not on the master list yet", state: next };
+  }
+  return { ok: true, found: true, state: next };
+}
+
 function categorySendScore(name) {
   const n = String(name || "").toLowerCase();
   if (/clutter|declutter/.test(n)) return 3;
@@ -466,7 +513,8 @@ function appendItemToTrackerState(state, item) {
     abc: "C",
     notes: (item.location ? "From Clutter Clear — " + item.location : "From Clutter Clear"),
     source: TASK_SOURCE,
-    sourceItemId: item.id
+    sourceItemId: item.id,
+    done: isItemDone(item)
   };
   cat.tasks.push(task);
   return { ok: true, already: false, message: "Sent to your list", state: next, categoryName: cat.name, task: task };
@@ -529,6 +577,31 @@ async function sendItemToMyList(itemId) {
   } finally {
     delete sendInFlight[key];
     render();
+  }
+}
+
+async function syncDoneToTracker(item) {
+  if (!item) return;
+  try {
+    const first = await pb.collection(PB_COLLECTION).getOne(TRACKER_RECORD_ID);
+    if (!first || !first.state) return;
+    const result = setDoneOnTrackerState(first.state, item.id, isItemDone(item));
+    if (!result.ok) {
+      alert(result.message || "Couldn't update the master list right now. Your Clutter Clear change was still saved.");
+      return;
+    }
+    if (!result.found) return;
+    const fresh = await pb.collection(PB_COLLECTION).getOne(TRACKER_RECORD_ID);
+    if (!fresh || fresh.updated !== first.updated) {
+      alert("Task Tracker was just updated somewhere else. Your Clutter Clear change was still saved. Please tap Done again to update the master list.");
+      if (fresh && fresh.state) sentIds = Object.assign(sentIds, findSentSourceItemIds(fresh.state));
+      render();
+      return;
+    }
+    await pb.collection(PB_COLLECTION).update(TRACKER_RECORD_ID, { state: result.state });
+  } catch (err) {
+    console.warn("Could not update done flag on Task Tracker", err);
+    alert("Couldn't update the master list right now. Your Clutter Clear change was still saved.");
   }
 }
 // --- end send-to-list helpers ---
