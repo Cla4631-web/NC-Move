@@ -501,15 +501,83 @@ function updateBufferDays() {
   }
 }
 
+const TRACKER_TIMEZONE = "America/Los_Angeles";
+
+function calendarDateInZone(date, timeZone) {
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone: timeZone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit"
+  }).formatToParts(date);
+  const map = {};
+  parts.forEach(function (p) {
+    if (p.type !== "literal") map[p.type] = p.value;
+  });
+  return {
+    year: parseInt(map.year, 10),
+    month: parseInt(map.month, 10),
+    day: parseInt(map.day, 10)
+  };
+}
+
+function parseDueCalendarDate(due) {
+  if (due === undefined || due === null || due === "") return null;
+  const s = String(due).trim();
+  const plain = s.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (plain) {
+    return {
+      year: parseInt(plain[1], 10),
+      month: parseInt(plain[2], 10),
+      day: parseInt(plain[3], 10)
+    };
+  }
+  const instant = new Date(s);
+  if (isNaN(instant.getTime())) return null;
+  return calendarDateInZone(instant, TRACKER_TIMEZONE);
+}
+
+function todayCalendarDate(now) {
+  return calendarDateInZone(now || new Date(), TRACKER_TIMEZONE);
+}
+
+function formatCalendarDate(d) {
+  const pad = function (n) { return String(n).padStart(2, "0"); };
+  return d.year + "-" + pad(d.month) + "-" + pad(d.day);
+}
+
+function addCalendarDays(d, days) {
+  const utc = new Date(Date.UTC(d.year, d.month - 1, d.day));
+  utc.setUTCDate(utc.getUTCDate() + (days || 0));
+  return { year: utc.getUTCFullYear(), month: utc.getUTCMonth() + 1, day: utc.getUTCDate() };
+}
+
+function daysBetweenCalendar(from, to) {
+  const a = Date.UTC(from.year, from.month - 1, from.day);
+  const b = Date.UTC(to.year, to.month - 1, to.day);
+  return Math.round((b - a) / 86400000);
+}
+
+// Days until the due date, plus the buffer. Negative means expired.
+// Plain YYYY-MM-DD values are calendar dates in PST, not midnight UTC.
+// ISO instants are converted to their America/Los_Angeles calendar date.
+function daysLeftForTask(task, now) {
+  const due = parseDueCalendarDate(task && task.due);
+  if (!due) return null;
+  return daysBetweenCalendar(todayCalendarDate(now), due) + (bufferDays || 0);
+}
+
 function sortTasks(tasks) {
   return tasks.sort(function (a, b) {
     const priorityOrder = { A: 1, B: 2, C: 3 };
     const prioA = priorityOrder[a.abc] || 4;
     const prioB = priorityOrder[b.abc] || 4;
     if (prioA !== prioB) return prioA - prioB;
-    if (!a.due) return 1;
-    if (!b.due) return -1;
-    return new Date(a.due) - new Date(b.due);
+    const dueA = parseDueCalendarDate(a.due);
+    const dueB = parseDueCalendarDate(b.due);
+    if (!dueA) return 1;
+    if (!dueB) return -1;
+    return daysBetweenCalendar(dueA, dueB);
   });
 }
 
@@ -519,15 +587,18 @@ function sortCategoryTasks(catIndex) {
   }
 }
 
-function updateSummaryBar() {
-  const bar = document.getElementById("summary-bar");
-  let totalTasks = 0, urgentATasks = 0, worstScore = 0;
+function getTaskSummaryCounts(now) {
+  let totalTasks = 0, urgentATasks = 0, expiredTasks = 0, worstScore = 0;
   categories.forEach(function (cat) {
     if (!cat.tasks) return;
     totalTasks += cat.tasks.length;
     cat.tasks.forEach(function (task) {
+      const info = getTaskColorAndScore(task, now);
+      if (info.label === "Expired") {
+        expiredTasks++;
+        if (info.score > worstScore) worstScore = info.score;
+      }
       if (task.abc === "A") {
-        const info = getTaskColorAndScore(task);
         if (info.score >= 60) urgentATasks++;
         if (info.score > worstScore) worstScore = info.score;
       }
@@ -537,29 +608,46 @@ function updateSummaryBar() {
   if (worstScore >= 75) { urgencyText = "High urgency"; urgencyColor = "#7c3aed"; }
   else if (worstScore >= 60) { urgencyText = "Needs attention"; urgencyColor = "#dc2626"; }
   else if (worstScore >= 40) { urgencyText = "Moderate"; urgencyColor = "#ea580c"; }
-  let overallInfo = "";
+  let daysToTarget = null;
   if (overallTargetDate) {
-    const today = new Date(); today.setHours(0, 0, 0, 0);
-    const target = new Date(overallTargetDate);
-    target.setDate(target.getDate() + (bufferDays || 0));
-    const daysToTarget = Math.ceil((target - today) / (1000 * 60 * 60 * 24));
-    const label = daysToTarget < 0 ? "Target passed" : daysToTarget + " days to target (buffered)";
-    overallInfo = '<div class="summary-item"><span style="color:#67e8f9; font-weight:700;">' + label + "</span></div>";
+    const target = parseDueCalendarDate(overallTargetDate);
+    if (target) {
+      const buffered = addCalendarDays(target, bufferDays || 0);
+      daysToTarget = daysBetweenCalendar(todayCalendarDate(now), buffered);
+    }
   }
+  return {
+    totalTasks: totalTasks,
+    urgentATasks: urgentATasks,
+    expiredTasks: expiredTasks,
+    worstScore: worstScore,
+    urgencyText: urgencyText,
+    urgencyColor: urgencyColor,
+    daysToTarget: daysToTarget
+  };
+}
+
+function updateSummaryBar() {
+  const bar = document.getElementById("summary-bar");
+  if (!bar) return;
+  const counts = getTaskSummaryCounts();
+  const label = counts.daysToTarget === null
+    ? ""
+    : (counts.daysToTarget < 0 ? "Target passed" : counts.daysToTarget + " days to target (buffered)");
+  const overallInfo = label
+    ? '<div class="summary-item"><span style="color:#67e8f9; font-weight:700;">' + label + "</span></div>"
+    : "";
   bar.innerHTML =
-    '<div class="summary-item"><span class="summary-number">' + totalTasks + '</span> <span class="summary-label">Active Tasks</span></div>' +
-    '<div class="summary-item"><span class="summary-number" style="color:#dc2626">' + urgentATasks + '</span> <span class="summary-label">Urgent A Tasks</span></div>' +
-    '<div class="summary-item"><span style="color:' + urgencyColor + '; font-weight:700;">' + urgencyText + '</span></div>' +
+    '<div class="summary-item"><span class="summary-number">' + counts.totalTasks + '</span> <span class="summary-label">Active Tasks</span></div>' +
+    '<div class="summary-item"><span class="summary-number" style="color:#7c3aed">' + counts.expiredTasks + '</span> <span class="summary-label">Expired</span></div>' +
+    '<div class="summary-item"><span class="summary-number" style="color:#dc2626">' + counts.urgentATasks + '</span> <span class="summary-label">Urgent A Tasks</span></div>' +
+    '<div class="summary-item"><span style="color:' + counts.urgencyColor + '; font-weight:700;">' + counts.urgencyText + '</span></div>' +
     overallInfo;
 }
 
-function getTaskColorAndScore(task) {
-  if (!task.due) return { color: "#64748b", score: 0, label: "No date" };
-  const today = new Date(); today.setHours(0, 0, 0, 0);
-  const dueDate = new Date(task.due);
-  const effectiveDue = new Date(dueDate);
-  effectiveDue.setDate(effectiveDue.getDate() + (bufferDays || 0));
-  const daysLeft = Math.ceil((effectiveDue - today) / (1000 * 60 * 60 * 24));
+function getTaskColorAndScore(task, now) {
+  const daysLeft = daysLeftForTask(task, now);
+  if (daysLeft === null) return { color: "#64748b", score: 0, label: "No date" };
   if (daysLeft < 0) return { color: "#7c3aed", score: 100, label: "Expired" };
   if (daysLeft <= 7) return { color: "#dc2626", score: 80, label: daysLeft + " days" };
   if (daysLeft <= 14) return { color: "#ea580c", score: 55, label: daysLeft + " days" };
@@ -588,15 +676,17 @@ function getCategoryColor(category) {
 function getOverallColorAndStatus() {
   let timeScore = 0, daysToTarget = null;
   if (overallTargetDate) {
-    const today = new Date(); today.setHours(0, 0, 0, 0);
-    const target = new Date(overallTargetDate);
-    target.setDate(target.getDate() + (bufferDays || 0));
-    daysToTarget = Math.ceil((target - today) / (1000 * 60 * 60 * 24));
-    if (daysToTarget < 0) timeScore = 100;
-    else if (daysToTarget <= 30) timeScore = 80;
-    else if (daysToTarget <= 90) timeScore = 55;
-    else if (daysToTarget <= 180) timeScore = 30;
-    else timeScore = 10;
+    const target = parseDueCalendarDate(overallTargetDate);
+    if (target) {
+      daysToTarget = daysBetweenCalendar(todayCalendarDate(), addCalendarDays(target, bufferDays || 0));
+    }
+    if (daysToTarget !== null) {
+      if (daysToTarget < 0) timeScore = 100;
+      else if (daysToTarget <= 30) timeScore = 80;
+      else if (daysToTarget <= 90) timeScore = 55;
+      else if (daysToTarget <= 180) timeScore = 30;
+      else timeScore = 10;
+    }
   }
   let catTotal = 0, catCount = 0;
   categories.forEach(function (cat) {
@@ -743,9 +833,8 @@ function updateTaskABC(catIndex, taskIndex, newABC) {
 
 function snoozeTask(catIndex, taskIndex, days) {
   const task = categories[catIndex].tasks[taskIndex];
-  const d = task.due ? new Date(task.due) : new Date();
-  d.setDate(d.getDate() + days);
-  task.due = d.toISOString().split("T")[0];
+  const due = parseDueCalendarDate(task.due) || todayCalendarDate();
+  task.due = formatCalendarDate(addCalendarDays(due, days));
   sortCategoryTasks(catIndex);
   renderAll();
   saveData();
