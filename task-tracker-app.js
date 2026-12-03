@@ -72,10 +72,16 @@ function collectUsedIds() {
   function add(id) {
     if (id !== undefined && id !== null && id !== "") used.add(String(id));
   }
+  function addTaskAndSteps(task) {
+    add(task && task.id);
+    if (task && Array.isArray(task.steps)) {
+      task.steps.forEach(function (step) { add(step && step.id); });
+    }
+  }
   categories.forEach(function (cat) {
-    (cat.tasks || []).forEach(function (task) { add(task && task.id); });
+    (cat.tasks || []).forEach(addTaskAndSteps);
   });
-  archive.forEach(function (item) { add(item && item.id); });
+  archive.forEach(addTaskAndSteps);
   return used;
 }
 
@@ -706,6 +712,185 @@ function getOverallColorAndStatus() {
   return { color: color, status: status, finalScore: finalScore, daysToTarget: daysToTarget };
 }
 
+function escapeHtml(s) {
+  return String(s == null ? "" : s)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+function getTaskSteps(task) {
+  return (task && Array.isArray(task.steps)) ? task.steps : [];
+}
+
+function stepsProgress(task) {
+  const steps = getTaskSteps(task);
+  let done = 0;
+  let nextIndex = -1;
+  steps.forEach(function (step, i) {
+    if (step && step.done) done += 1;
+    else if (nextIndex === -1) nextIndex = i;
+  });
+  return { total: steps.length, done: done, nextIndex: nextIndex, allDone: steps.length > 0 && done === steps.length };
+}
+
+function renderAllPreservingScroll() {
+  const x = (typeof window !== "undefined") ? window.scrollX : 0;
+  const y = (typeof window !== "undefined") ? window.scrollY : 0;
+  const activeId = (typeof document !== "undefined" && document.activeElement) ? document.activeElement.id : "";
+  renderAll();
+  if (typeof window !== "undefined") window.scrollTo(x, y);
+  if (activeId && typeof document !== "undefined") {
+    const el = document.getElementById(activeId);
+    if (el && typeof el.focus === "function") el.focus();
+  }
+}
+
+function addTaskStep(catIndex, taskIndex, text) {
+  const task = categories[catIndex] && categories[catIndex].tasks[taskIndex];
+  if (!task) return;
+  const cleaned = String(text || "").trim();
+  if (!cleaned) return;
+  if (!Array.isArray(task.steps)) task.steps = [];
+  task.steps.push({ id: newStableId(collectUsedIds()), text: cleaned, done: false });
+  delete task.stepsDoneOfferDismissed;
+  renderAllPreservingScroll();
+  saveData();
+}
+
+function submitNewStep(catIndex, taskIndex) {
+  const input = document.getElementById("add-step-" + catIndex + "-" + taskIndex);
+  const value = input ? input.value : "";
+  addTaskStep(catIndex, taskIndex, value);
+  const next = document.getElementById("add-step-" + catIndex + "-" + taskIndex);
+  if (next) {
+    next.value = "";
+    next.focus();
+  }
+}
+
+function toggleTaskStep(catIndex, taskIndex, stepIndex, checked) {
+  const task = categories[catIndex] && categories[catIndex].tasks[taskIndex];
+  if (!task || !Array.isArray(task.steps) || !task.steps[stepIndex]) return;
+  task.steps[stepIndex].done = !!checked;
+  if (task.steps.some(function (s) { return s && !s.done; })) delete task.stepsDoneOfferDismissed;
+  renderAllPreservingScroll();
+  saveData();
+}
+
+function moveTaskStep(catIndex, taskIndex, stepIndex, dir) {
+  const task = categories[catIndex] && categories[catIndex].tasks[taskIndex];
+  if (!task || !Array.isArray(task.steps)) return;
+  const next = stepIndex + dir;
+  if (next < 0 || next >= task.steps.length) return;
+  const current = task.steps[stepIndex];
+  task.steps[stepIndex] = task.steps[next];
+  task.steps[next] = current;
+  renderAllPreservingScroll();
+  saveData();
+}
+
+function deleteTaskStep(catIndex, taskIndex, stepIndex) {
+  const task = categories[catIndex] && categories[catIndex].tasks[taskIndex];
+  if (!task || !Array.isArray(task.steps) || !task.steps[stepIndex]) return;
+  if (!confirm("Remove this step?")) return;
+  task.steps.splice(stepIndex, 1);
+  renderAllPreservingScroll();
+  saveData();
+}
+
+function resetTaskSteps(catIndex, taskIndex) {
+  const task = categories[catIndex] && categories[catIndex].tasks[taskIndex];
+  if (!task || !Array.isArray(task.steps) || task.steps.length === 0) return;
+  if (!confirm("Uncheck all steps so you can do this routine again?")) return;
+  task.steps.forEach(function (step) { if (step) step.done = false; });
+  delete task.stepsDoneOfferDismissed;
+  renderAllPreservingScroll();
+  saveData();
+}
+
+function toggleStepsHidden(catIndex, taskIndex) {
+  const task = categories[catIndex] && categories[catIndex].tasks[taskIndex];
+  if (!task) return;
+  task.stepsHidden = !task.stepsHidden;
+  renderAllPreservingScroll();
+  saveData();
+}
+
+function dismissStepsDoneOffer(catIndex, taskIndex) {
+  const task = categories[catIndex] && categories[catIndex].tasks[taskIndex];
+  if (!task) return;
+  task.stepsDoneOfferDismissed = true;
+  renderAllPreservingScroll();
+  saveData();
+}
+
+function completeTaskFromSteps(catIndex, taskIndex) {
+  if (!confirm("Move this task off your list? It will go to the archive. You can still find it there.")) return;
+  deleteTask(catIndex, taskIndex);
+}
+
+function renderTaskSteps(task, catIndex, taskIndex) {
+  const progress = stepsProgress(task);
+  const steps = getTaskSteps(task);
+  let html = '<div class="task-steps">';
+  if (progress.total > 0) {
+    html += '<div class="steps-header">' +
+      '<span class="steps-progress">' + progress.done + " of " + progress.total + "</span>";
+    if (progress.nextIndex >= 0 && task.stepsHidden) {
+      html += '<span class="steps-next-preview">Next: ' + escapeHtml(steps[progress.nextIndex].text || "") + "</span>";
+    }
+    html += '<button type="button" class="steps-toggle" onclick="toggleStepsHidden(' + catIndex + ", " + taskIndex + ')">' +
+      (task.stepsHidden ? "Show steps" : "Hide steps") + "</button></div>";
+  }
+  if (!task.stepsHidden) {
+    if (progress.total > 0) {
+      html += '<ol class="steps-list">';
+      steps.forEach(function (step, stepIndex) {
+        const isNext = stepIndex === progress.nextIndex;
+        const checked = step && step.done;
+        const itemClass = "step-row" + (checked ? " step-done" : "") + (isNext ? " step-next" : "");
+        html += '<li class="' + itemClass + '">' +
+          '<label class="step-check-label">' +
+            '<input type="checkbox" class="step-checkbox" ' + (checked ? "checked " : "") +
+              'onchange="toggleTaskStep(' + catIndex + ", " + taskIndex + ", " + stepIndex + ', this.checked)">' +
+            '<span class="step-box" aria-hidden="true"></span>' +
+            '<span class="step-text">' +
+              (isNext ? '<span class="next-tag">Next:</span> ' : "") +
+              escapeHtml(step && step.text) +
+            "</span>" +
+          "</label>" +
+          '<div class="step-actions">' +
+            '<button type="button" class="step-move" ' + (stepIndex === 0 ? "disabled " : "") +
+              'onclick="moveTaskStep(' + catIndex + ", " + taskIndex + ", " + stepIndex + ', -1)" aria-label="Move step up">Up</button>' +
+            '<button type="button" class="step-move" ' + (stepIndex === steps.length - 1 ? "disabled " : "") +
+              'onclick="moveTaskStep(' + catIndex + ", " + taskIndex + ", " + stepIndex + ', 1)" aria-label="Move step down">Down</button>' +
+            '<button type="button" class="step-delete" onclick="deleteTaskStep(' + catIndex + ", " + taskIndex + ", " + stepIndex + ')" aria-label="Remove step">Remove</button>' +
+          "</div>" +
+        "</li>";
+      });
+      html += "</ol>";
+    }
+    html += '<div class="step-add-row">' +
+      '<input id="add-step-' + catIndex + "-" + taskIndex + '" class="step-add-input" type="text" maxlength="200" placeholder="Add a step" ' +
+        'onkeydown="if (event.key === \'Enter\') { event.preventDefault(); submitNewStep(' + catIndex + ", " + taskIndex + "); }\">" +
+      '<button type="button" class="step-add-btn" onclick="submitNewStep(' + catIndex + ", " + taskIndex + ')">Add step</button>' +
+      (progress.total > 0 ? '<button type="button" class="step-reset-btn" onclick="resetTaskSteps(' + catIndex + ", " + taskIndex + ')">Reset steps</button>' : "") +
+    "</div>";
+    if (progress.allDone && !task.stepsDoneOfferDismissed) {
+      html += '<div class="steps-done-offer">' +
+        "<span>All steps are done. Move this task off your list?</span>" +
+        '<button type="button" class="step-add-btn" onclick="completeTaskFromSteps(' + catIndex + ", " + taskIndex + ')">Yes, archive it</button>' +
+        '<button type="button" class="step-reset-btn" onclick="dismissStepsDoneOffer(' + catIndex + ", " + taskIndex + ')">Not now</button>' +
+      "</div>";
+    }
+  }
+  html += "</div>";
+  return html;
+}
+
 function renderAll() {
   const targetInput = document.getElementById("overallTargetDate");
   if (targetInput) targetInput.value = overallTargetDate || "";
@@ -731,7 +916,9 @@ function renderAll() {
     let tasksHTML = cat.tasks.length === 0 ? '<div class="empty-state">No tasks yet.</div>' : cat.tasks.map(function (task, taskIndex) {
       const info = getTaskColorAndScore(task);
       return '<div class="task-card" style="border-left-color:' + info.color + '">' +
-        '<div class="task-name">' + task.name + "</div>" +
+        '<div class="task-name">' + task.name +
+        (stepsProgress(task).total > 0 ? '<span class="steps-progress-pill">' + stepsProgress(task).done + " of " + stepsProgress(task).total + "</span>" : "") +
+        "</div>" +
         '<div class="task-controls">' +
           '<select onchange="updateTaskABC(' + catIndex + ", " + taskIndex + ', this.value)">' +
             '<option value="A"' + (task.abc === "A" ? " selected" : "") + ">A — Critical</option>" +
@@ -750,6 +937,7 @@ function renderAll() {
           "</div>" +
           '<button class="delete-task" onclick="deleteTask(' + catIndex + ", " + taskIndex + ')">×</button>' +
         "</div>" +
+        renderTaskSteps(task, catIndex, taskIndex) +
       "</div>";
     }).join("");
     block.innerHTML =
