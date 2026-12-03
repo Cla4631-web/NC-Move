@@ -1114,6 +1114,139 @@ function clearShippingBoxes() {
   }, 1400);
 }
 
+
+function crateSvgId(prefix, name) {
+  return "crate-" + String(prefix).replace(/[^a-zA-Z0-9_-]/g, "") + "-" + name;
+}
+
+function crateVisual(prefix) {
+  const g = function (name) { return crateSvgId(prefix, name); };
+  const body = '<svg class="ship-crate-body" viewBox="0 0 190 180" overflow="visible" aria-hidden="true" focusable="false">' +
+    '<defs>' +
+      '<linearGradient id="' + g("top") + '" x1="0" y1="1" x2="0.2" y2="0">' +
+        '<stop offset="0" stop-color="#e4c585"/>' +
+        '<stop offset="1" stop-color="#f4e2b3"/>' +
+      '</linearGradient>' +
+      '<linearGradient id="' + g("front") + '" x1="0" y1="0" x2="0" y2="1">' +
+        '<stop offset="0" stop-color="#d4b26c"/>' +
+        '<stop offset="1" stop-color="#c19654"/>' +
+      '</linearGradient>' +
+      '<linearGradient id="' + g("side") + '" x1="0" y1="0" x2="1" y2="0.2">' +
+        '<stop offset="0" stop-color="#c4a05c"/>' +
+        '<stop offset="1" stop-color="#a88544"/>' +
+      '</linearGradient>' +
+      '<linearGradient id="' + g("brace") + '" x1="0" y1="0" x2="1" y2="1">' +
+        '<stop offset="0" stop-color="#d8b878"/>' +
+        '<stop offset="1" stop-color="#b8924e"/>' +
+      '</linearGradient>' +
+      '<linearGradient id="' + g("pallet") + '" x1="0" y1="0" x2="0" y2="1">' +
+        '<stop offset="0" stop-color="#d2b275"/>' +
+        '<stop offset="1" stop-color="#b0894a"/>' +
+      '</linearGradient>' +
+      '<pattern id="' + g("planksH") + '" width="200" height="15" patternUnits="userSpaceOnUse">' +
+        '<rect width="200" height="14" fill="transparent"/>' +
+        '<rect y="14" width="200" height="1.2" fill="#7a552c" opacity="0.55"/>' +
+      '</pattern>' +
+      '<pattern id="' + g("planksTop") + '" width="200" height="13" patternUnits="userSpaceOnUse" patternTransform="rotate(-27)">' +
+        '<rect width="200" height="12" fill="transparent"/>' +
+        '<rect y="12" width="200" height="1.1" fill="#8a6234" opacity="0.45"/>' +
+      '</pattern>' +
+      '<filter id="' + g("grain") + '" x="0" y="0" width="1" height="1" filterUnits="objectBoundingBox" color-interpolation-filters="sRGB">' +
+        '<feTurbulence type="fractalNoise" baseFrequency="0.9 0.14" numOctaves="2" seed="3" result="n"/>' +
+        '<feColorMatrix in="n" type="matrix" values="0 0 0 0 0.52  0 0 0 0 0.38  0 0 0 0 0.18  0 0 0 0.18 0" result="tinted"/>' +
+        '<feComposite in="tinted" in2="SourceGraphic" operator="in" result="clipped"/>' +
+        '<feBlend in="SourceGraphic" in2="clipped" mode="multiply"/>' +
+      '</filter>' +
+      '<clipPath id="' + g("frontClip") + '"><polygon points="16,70 148,70 148,150 16,150"/></clipPath>' +
+      '<clipPath id="' + g("sideClip") + '"><polygon points="148,70 174,46 174,126 148,150"/></clipPath>' +
+      '<clipPath id="' + g("topClip") + '"><polygon points="16,70 148,70 174,46 42,46"/></clipPath>' +
+    '</defs>' +
+    '<g class="ship-pallet">' +
+      '<rect x="10" y="150" width="142" height="7" rx="1" fill="url(#' + g("pallet") + ')"/>' +
+      '<rect x="10" y="150" width="142" height="1" fill="#f0ddb0" opacity="0.35"/>' +
+      '<rect x="22" y="157" width="22" height="16" rx="1" fill="#b0894a"/>' +
+      '<rect x="74" y="157" width="22" height="16" rx="1" fill="#a57e40"/>' +
+      '<rect x="126" y="157" width="22" height="16" rx="1" fill="#b0894a"/>' +
+    '</g>' +
+    '<polygon class="ship-crate-inside" points="20,74 144,74 144,146 20,146" fill="#6b4e28"/>' +
+    '<polygon points="20,74 144,74 164,56 40,56" fill="#5a401f"/>' +
+    '<g filter="url(#' + g("grain") + ')">' +
+      '<polygon points="16,70 148,70 148,150 16,150" fill="url(#' + g("front") + ')"/>' +
+      '<polygon points="16,70 148,70 148,150 16,150" fill="url(#' + g("planksH") + ')" clip-path="url(#' + g("frontClip") + ')"/>' +
+    '</g>' +
+    '<g fill="url(#' + g("brace") + ')" stroke="#8a6234" stroke-width="0.8">' +
+      '<polygon points="28,80 40,80 136,140 124,140"/>' +
+      '<polygon points="124,80 136,80 40,140 28,140"/>' +
+    '</g>' +
+    '<g fill="#d8b878" stroke="#8a6234" stroke-width="0.6">' +
+      '<rect x="16" y="70" width="132" height="10"/>' +
+      '<rect x="16" y="140" width="132" height="10"/>' +
+      '<rect x="16" y="70" width="10" height="80"/>' +
+      '<rect x="138" y="70" width="10" height="80"/>' +
+    '</g>' +
+    '<g class="ship-nails" fill="#5c3d22">' +
+      '<circle cx="21" cy="75" r="1.6"/><circle cx="80" cy="75" r="1.6"/><circle cx="143" cy="75" r="1.6"/>' +
+      '<circle cx="21" cy="145" r="1.6"/><circle cx="80" cy="145" r="1.6"/><circle cx="143" cy="145" r="1.6"/>' +
+      '<circle cx="21" cy="110" r="1.6"/><circle cx="143" cy="110" r="1.6"/>' +
+    '</g>' +
+    '<g filter="url(#' + g("grain") + ')">' +
+      '<polygon points="148,70 174,46 174,126 148,150" fill="url(#' + g("side") + ')"/>' +
+      '<polygon points="148,70 174,46 174,126 148,150" fill="url(#' + g("planksH") + ')" clip-path="url(#' + g("sideClip") + ')" opacity="0.7"/>' +
+    '</g>' +
+    '<g fill="#c4a05c" stroke="#7a552c" stroke-width="0.7">' +
+      '<polygon points="154,78 164,69 170,120 160,128"/>' +
+      '<polygon points="160,72 170,80 154,124 144,116"/>' +
+    '</g>' +
+    '<g fill="#c9a86a" stroke="#7a552c" stroke-width="0.5">' +
+      '<polygon points="148,70 174,46 174,54 148,78"/>' +
+      '<polygon points="148,142 174,118 174,126 148,150"/>' +
+      '<polygon points="148,70 154,70 154,150 148,150"/>' +
+      '<polygon points="168,46 174,46 174,126 168,126"/>' +
+    '</g>' +
+    '<g fill="#4a3018"><circle cx="151" cy="74" r="1.3"/><circle cx="151" cy="146" r="1.3"/><circle cx="171" cy="50" r="1.3"/><circle cx="171" cy="122" r="1.3"/></g>' +
+  '</svg>';
+
+  const lid = '<svg class="ship-crate-lid" viewBox="0 0 190 180" overflow="visible" aria-hidden="true" focusable="false">' +
+    '<defs>' +
+      '<linearGradient id="' + g("lid") + '" x1="0" y1="1" x2="0.15" y2="0">' +
+        '<stop offset="0" stop-color="#e6c98a"/>' +
+        '<stop offset="1" stop-color="#f6e6b8"/>' +
+      '</linearGradient>' +
+      '<pattern id="' + g("planksLid") + '" width="200" height="13" patternUnits="userSpaceOnUse" patternTransform="rotate(-27)">' +
+        '<rect width="200" height="12" fill="transparent"/>' +
+        '<rect y="12" width="200" height="1.1" fill="#8a6234" opacity="0.4"/>' +
+      '</pattern>' +
+      '<filter id="' + g("lidgrain") + '" x="0" y="0" width="1" height="1" filterUnits="objectBoundingBox" color-interpolation-filters="sRGB">' +
+        '<feTurbulence type="fractalNoise" baseFrequency="0.9 0.14" numOctaves="2" seed="5" result="n"/>' +
+        '<feColorMatrix in="n" type="matrix" values="0 0 0 0 0.55  0 0 0 0 0.42  0 0 0 0 0.22  0 0 0 0.14 0" result="tinted"/>' +
+        '<feComposite in="tinted" in2="SourceGraphic" operator="in" result="clipped"/>' +
+        '<feBlend in="SourceGraphic" in2="clipped" mode="multiply"/>' +
+      '</filter>' +
+      '<clipPath id="' + g("lidClip") + '"><polygon points="16,70 148,70 174,46 42,46"/></clipPath>' +
+    '</defs>' +
+    '<g filter="url(#' + g("lidgrain") + ')">' +
+      '<polygon points="16,70 148,70 174,46 42,46" fill="url(#' + g("lid") + ')"/>' +
+      '<polygon points="16,70 148,70 174,46 42,46" fill="url(#' + g("planksLid") + ')" clip-path="url(#' + g("lidClip") + ')"/>' +
+    '</g>' +
+    '<g fill="#e0c17a" stroke="#8a6234" stroke-width="0.7">' +
+      '<polygon points="32,66 44,67 160,50 148,49"/>' +
+      '<polygon points="148,66 160,67 44,50 32,49"/>' +
+    '</g>' +
+    '<g fill="#ecd9a4" stroke="#8a6234" stroke-width="0.55">' +
+      '<polygon points="16,70 148,70 148,62 16,62"/>' +
+      '<polygon points="42,46 174,46 174,54 42,54"/>' +
+      '<polygon points="16,70 42,46 50,46 24,70"/>' +
+      '<polygon points="148,70 174,46 166,46 140,70"/>' +
+    '</g>' +
+    '<g fill="#5c3d22">' +
+      '<circle cx="24" cy="66" r="1.5"/><circle cx="80" cy="66" r="1.5"/><circle cx="140" cy="66" r="1.5"/>' +
+      '<circle cx="50" cy="50" r="1.5"/><circle cx="108" cy="50" r="1.5"/><circle cx="166" cy="50" r="1.5"/>' +
+    '</g>' +
+  '</svg>';
+
+  return '<span class="ship-crate">' + body + lid + "</span>";
+}
+
 function renderShippingBox(box, index) {
   const open = openShippingBoxKey === box.key;
   const stamp = box.combined ? "Older" : box.label;
@@ -1133,11 +1266,9 @@ function renderShippingBox(box, index) {
     ? '<div class="ship-box-range">Includes ' + escapeHtml(box.range) + "</div>"
     : "";
   return '<div class="ship-box-wrap' + buildClass + clearClass + (open ? " is-open" : "") + '" style="--i:' + index + '">' +
-    '<button type="button" class="ship-box" onclick="toggleShippingBox(\'' + box.key + '\')" aria-expanded="' + (open ? "true" : "false") + '" aria-label="Shipping box ' + escapeHtml(stamp) + ', ' + count + ' completed">' +
-      '<span class="ship-flap ship-flap-left" aria-hidden="true"></span>' +
-      '<span class="ship-flap ship-flap-right" aria-hidden="true"></span>' +
-      '<span class="ship-tape" aria-hidden="true"></span>' +
-      '<span class="ship-box-stamp">' + escapeHtml(stamp) + "</span>" +
+    '<button type="button" class="ship-box" onclick="toggleShippingBox(\'' + box.key + '\')" aria-expanded="' + (open ? "true" : "false") + '" aria-label="Shipping crate ' + escapeHtml(stamp) + ', ' + count + ' completed">' +
+      crateVisual(box.key) +
+      '<span class="ship-box-label"><span class="ship-box-stamp">' + escapeHtml(stamp) + "</span></span>" +
       '<span class="ship-box-count">' + count + "</span>" +
     "</button>" +
     (open

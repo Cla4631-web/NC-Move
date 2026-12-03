@@ -443,13 +443,13 @@
     .shipping-yard {
       position: relative;
       margin: 8px 0 16px;
-      padding-bottom: 18px;
-      overflow: hidden;
+      padding: 92px 8px 18px 0;
+      overflow: visible;
     }
     .shipping-boxes {
       display: flex;
       flex-wrap: wrap;
-      gap: 22px 18px;
+      gap: 28px 22px;
       align-items: flex-start;
       min-height: 0;
     }
@@ -468,75 +468,86 @@
       display: block;
     }
     .ship-box-wrap {
-      width: 156px;
+      width: 196px;
       position: relative;
     }
     .ship-box {
       position: relative;
       display: block;
-      width: 156px;
-      height: 132px;
+      width: 196px;
+      height: 188px;
+      min-width: 44px;
+      min-height: 44px;
       border: none;
       padding: 0;
       cursor: pointer;
-      background:
-        linear-gradient(180deg, #e2b56a 0%, #c7923e 48%, #b07d32 100%);
-      border-radius: 8px 8px 6px 6px;
-      box-shadow: 0 8px 0 #8a5a22, 0 12px 18px rgba(0,0,0,0.28);
+      background: transparent;
       overflow: visible;
     }
     .ship-box:focus-visible {
       outline: 3px solid #67e8f9;
-      outline-offset: 3px;
+      outline-offset: 4px;
+      border-radius: 8px;
     }
-    .ship-tape {
-      position: absolute;
-      left: 50%;
-      top: 0;
-      width: 28px;
-      height: 100%;
-      transform: translateX(-50%);
-      background: rgba(255, 236, 179, 0.55);
-      border-left: 1px solid rgba(120, 80, 20, 0.25);
-      border-right: 1px solid rgba(120, 80, 20, 0.25);
+    .ship-crate {
+      position: relative;
+      display: block;
+      width: 190px;
+      height: 180px;
+      perspective: 700px;
+      transform-style: preserve-3d;
     }
-    .ship-flap {
+    .ship-crate-body,
+    .ship-crate-lid {
       position: absolute;
+      left: 0;
       top: 0;
-      width: 50%;
-      height: 28px;
-      background: #d9a85a;
-      border-bottom: 2px solid #8a5a22;
-      transform-origin: top center;
-      transition: transform 0.35s ease;
+      width: 190px;
+      height: 180px;
+      overflow: visible;
+    }
+    .ship-crate-lid {
+      transform-origin: 95px 46px;
+      transform-style: preserve-3d;
+      transition: transform 0.45s ease;
+      pointer-events: none;
       z-index: 2;
     }
-    .ship-flap-left { left: 0; border-radius: 8px 0 0 0; }
-    .ship-flap-right { right: 0; border-radius: 0 8px 0 0; }
-    .ship-box-wrap.is-open .ship-flap-left { transform: perspective(240px) rotateX(-125deg); }
-    .ship-box-wrap.is-open .ship-flap-right { transform: perspective(240px) rotateX(-125deg); }
-    .ship-box-stamp {
+    .ship-box-wrap.is-open .ship-crate-lid {
+      transform: translateY(-64px) translateX(18px) rotate(-8deg);
+    }
+    .ship-box-label {
       position: absolute;
-      left: 50%;
-      top: 54%;
-      transform: translate(-50%, -50%) rotate(-28deg);
-      border: 3px solid #7f1d1d;
-      color: #7f1d1d;
-      font-weight: 800;
-      font-size: 1.15em;
-      letter-spacing: 0.04em;
-      text-transform: uppercase;
-      padding: 4px 10px;
-      border-radius: 4px;
-      background: rgba(255, 248, 230, 0.28);
-      white-space: nowrap;
-      z-index: 3;
+      left: 28px;
+      top: 92px;
+      width: 104px;
+      height: 46px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
       pointer-events: none;
+      z-index: 3;
+    }
+    .ship-box-stamp {
+      display: block;
+      transform: rotate(-22deg);
+      background: #f4ead0;
+      border: 1px solid #b9a37a;
+      box-shadow: 0 1px 0 #fff6e0 inset, 1px 2px 3px rgba(80,50,10,0.25);
+      color: #3b2412;
+      font-family: Georgia, "Times New Roman", serif;
+      font-weight: 800;
+      font-size: 1.02em;
+      letter-spacing: 0.03em;
+      text-transform: uppercase;
+      padding: 5px 8px;
+      line-height: 1.1;
+      text-align: center;
     }
     .ship-box-count {
       position: absolute;
-      top: -12px;
-      right: -12px;
+      top: 8px;
+      right: 2px;
       min-width: 44px;
       height: 44px;
       padding: 0 8px;
@@ -552,7 +563,7 @@
       z-index: 4;
     }
     .ship-box-contents {
-      margin-top: 12px;
+      margin-top: 10px;
       width: min(320px, 86vw);
       background: #0f172a;
       border: 2px solid #d9a85a;
@@ -583,9 +594,10 @@
     }
     @media (prefers-reduced-motion: reduce) {
       .ship-box-wrap.build,
-      .ship-box-wrap.ship-away,
-      .ship-flap {
+      .ship-box-wrap.ship-away {
         animation: none !important;
+      }
+      .ship-crate-lid {
         transition: none !important;
       }
     }
