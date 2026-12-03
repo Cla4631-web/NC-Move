@@ -414,6 +414,181 @@
       font-size: 0.92em;
       color: #64748b;
     }
+
+    .archive-header {
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+    .archive-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+    .export-btn, .clear-boxes-btn {
+      min-height: 48px;
+      min-width: 48px;
+      padding: 12px 18px;
+      font-size: 1.02em;
+      font-weight: 700;
+    }
+    .clear-boxes-btn {
+      background: #7c2d12;
+      border-color: #9a3412;
+      color: #ffedd5;
+    }
+    .export-btn:disabled, .clear-boxes-btn:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+    .shipping-yard {
+      position: relative;
+      margin: 8px 0 16px;
+      padding-bottom: 18px;
+      overflow: hidden;
+    }
+    .shipping-boxes {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 22px 18px;
+      align-items: flex-start;
+      min-height: 0;
+    }
+    .ship-conveyor {
+      display: none;
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      height: 14px;
+      background: repeating-linear-gradient(90deg, #475569 0 18px, #334155 18px 28px);
+      border-top: 3px solid #64748b;
+      border-bottom: 3px solid #1e2937;
+    }
+    .shipping-yard.is-clearing .ship-conveyor {
+      display: block;
+    }
+    .ship-box-wrap {
+      width: 156px;
+      position: relative;
+    }
+    .ship-box {
+      position: relative;
+      display: block;
+      width: 156px;
+      height: 132px;
+      border: none;
+      padding: 0;
+      cursor: pointer;
+      background:
+        linear-gradient(180deg, #e2b56a 0%, #c7923e 48%, #b07d32 100%);
+      border-radius: 8px 8px 6px 6px;
+      box-shadow: 0 8px 0 #8a5a22, 0 12px 18px rgba(0,0,0,0.28);
+      overflow: visible;
+    }
+    .ship-box:focus-visible {
+      outline: 3px solid #67e8f9;
+      outline-offset: 3px;
+    }
+    .ship-tape {
+      position: absolute;
+      left: 50%;
+      top: 0;
+      width: 28px;
+      height: 100%;
+      transform: translateX(-50%);
+      background: rgba(255, 236, 179, 0.55);
+      border-left: 1px solid rgba(120, 80, 20, 0.25);
+      border-right: 1px solid rgba(120, 80, 20, 0.25);
+    }
+    .ship-flap {
+      position: absolute;
+      top: 0;
+      width: 50%;
+      height: 28px;
+      background: #d9a85a;
+      border-bottom: 2px solid #8a5a22;
+      transform-origin: top center;
+      transition: transform 0.35s ease;
+      z-index: 2;
+    }
+    .ship-flap-left { left: 0; border-radius: 8px 0 0 0; }
+    .ship-flap-right { right: 0; border-radius: 0 8px 0 0; }
+    .ship-box-wrap.is-open .ship-flap-left { transform: perspective(240px) rotateX(-125deg); }
+    .ship-box-wrap.is-open .ship-flap-right { transform: perspective(240px) rotateX(-125deg); }
+    .ship-box-stamp {
+      position: absolute;
+      left: 50%;
+      top: 54%;
+      transform: translate(-50%, -50%) rotate(-28deg);
+      border: 3px solid #7f1d1d;
+      color: #7f1d1d;
+      font-weight: 800;
+      font-size: 1.15em;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      padding: 4px 10px;
+      border-radius: 4px;
+      background: rgba(255, 248, 230, 0.28);
+      white-space: nowrap;
+      z-index: 3;
+      pointer-events: none;
+    }
+    .ship-box-count {
+      position: absolute;
+      top: -12px;
+      right: -12px;
+      min-width: 44px;
+      height: 44px;
+      padding: 0 8px;
+      border-radius: 999px;
+      background: #0f172a;
+      color: #fde68a;
+      border: 3px solid #fbbf24;
+      font-weight: 800;
+      font-size: 1.25em;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 4;
+    }
+    .ship-box-contents {
+      margin-top: 12px;
+      width: min(320px, 86vw);
+      background: #0f172a;
+      border: 2px solid #d9a85a;
+      border-radius: 12px;
+      padding: 10px;
+    }
+    .ship-box-range {
+      color: #fde68a;
+      font-weight: 700;
+      margin: 0 4px 8px;
+    }
+    @keyframes box-build {
+      from { transform: translateY(46px) scale(0.55); opacity: 0; }
+      70% { transform: translateY(-6px) scale(1.04); opacity: 1; }
+      to { transform: translateY(0) scale(1); opacity: 1; }
+    }
+    .ship-box-wrap.build {
+      animation: box-build 0.6s ease both;
+      animation-delay: calc(var(--i) * 0.14s);
+    }
+    @keyframes ship-away {
+      0% { transform: translateX(0); opacity: 1; }
+      100% { transform: translateX(110vw); opacity: 0.2; }
+    }
+    .ship-box-wrap.ship-away {
+      animation: ship-away 1.25s ease-in both;
+      animation-delay: calc(var(--i) * 0.08s);
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .ship-box-wrap.build,
+      .ship-box-wrap.ship-away,
+      .ship-flap {
+        animation: none !important;
+        transition: none !important;
+      }
+    }
     .archive-section {
       max-width: 1120px;
       margin: 40px auto 20px;
@@ -515,7 +690,14 @@
   <div class="archive-section">
     <div class="archive-header">
       <h3 class="archive-title">Archive — Removed Tasks</h3>
-      <button class="export-btn" onclick="exportArchive()">Export Archive (Print / PDF)</button>
+      <div class="archive-actions">
+        <button type="button" id="pack-boxes-btn" class="export-btn" onclick="packCompletedIntoBoxes()">Pack into boxes</button>
+        <button type="button" id="clear-boxes-btn" class="export-btn clear-boxes-btn" onclick="clearShippingBoxes()">Clear boxes</button>
+      </div>
+    </div>
+    <div class="shipping-yard" id="shipping-yard">
+      <div id="shipping-boxes" class="shipping-boxes"></div>
+      <div class="ship-conveyor" aria-hidden="true"></div>
     </div>
     <div id="archive-list"></div>
   </div>

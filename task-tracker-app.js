@@ -8,6 +8,8 @@ const PB_COLLECTION = "tracker_data";
 const TRACKER_RECORD_ID = "daixq15tx1rljkk";
 const APP_NAME = "nc-move-task-tracker";
 const STORAGE_KEY = "ncMoveTracker_v5";
+const PREVIEW_MODE = (typeof window !== "undefined" && window.NC_MOVE_PREVIEW_MODE === true);
+const PREVIEW_STORAGE_KEY = "ncMoveTracker_shipping_preview_v1";
 const pb = new PocketBase(PB_URL);
 
 let categories = [];
@@ -161,7 +163,7 @@ function ensureIds() {
 
 function writeLocal() {
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(currentState()));
+    localStorage.setItem(PREVIEW_MODE ? PREVIEW_STORAGE_KEY : STORAGE_KEY, JSON.stringify(currentState()));
   } catch (err) {
     console.warn("localStorage save failed", err);
   }
@@ -169,10 +171,21 @@ function writeLocal() {
 
 function readLocal() {
   try {
-    const saved = localStorage.getItem(STORAGE_KEY);
+    const saved = localStorage.getItem(PREVIEW_MODE ? PREVIEW_STORAGE_KEY : STORAGE_KEY);
     if (saved) return JSON.parse(saved);
   } catch (err) {}
   return null;
+}
+
+function loadPreviewState() {
+  const local = readLocal();
+  const seed = (typeof window !== "undefined" && window.NC_MOVE_PREVIEW_SEED) ? window.NC_MOVE_PREVIEW_SEED : null;
+  applyState(local || seed || {});
+  ensureIds();
+  lastLoadedUpdated = "preview";
+  lastLoadedPayload = deepClone(currentState());
+  dirty = false;
+  setSyncStatus("Preview only — not your live list");
 }
 
 function snapshotLoaded(updated) {
@@ -377,6 +390,9 @@ function tryMerge(baseState, ourState, theirState) {
 }
 
 async function getPinnedRecord() {
+  if (PREVIEW_MODE) {
+    throw new Error("Preview mode does not read or write the live Task Tracker record");
+  }
   return await pb.collection(PB_COLLECTION).getOne(TRACKER_RECORD_ID);
 }
 
@@ -393,6 +409,10 @@ async function loadFromCloud() {
 }
 
 async function loadData() {
+  if (PREVIEW_MODE) {
+    loadPreviewState();
+    return;
+  }
   try {
     await loadFromCloud();
     return;
@@ -434,6 +454,12 @@ async function saveData() {
 }
 
 async function saveDataOnce() {
+  if (PREVIEW_MODE) {
+    writeLocal();
+    setSyncStatus("Preview only — saved on this device, not your live list");
+    dirty = false;
+    return;
+  }
   const payload = currentState();
   let record;
   try {
@@ -959,18 +985,199 @@ function renderAll() {
   renderArchive();
 }
 
+
+const MAX_SHIPPING_BOXES = 7;
+let openShippingBoxKey = null;
+let shippingBuildAnim = false;
+let shippingClearAnim = false;
+
+function prefersReducedMotion() {
+  try {
+    return typeof window !== "undefined" && window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  } catch (err) {
+    return false;
+  }
+}
+
+function completionDayInfo(item) {
+  const raw = item && (item.completedDate || item.archivedDate);
+  const d = parseDueCalendarDate(raw);
+  if (!d) return { key: "undated", sort: "0000-00-00", label: "Undated" };
+  const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  return {
+    key: formatCalendarDate(d),
+    sort: formatCalendarDate(d),
+    label: months[d.month - 1] + " " + d.day
+  };
+}
+
+function isPackedItem(item) {
+  return !!(item && item.boxStatus === "packed");
+}
+
+function isShippedItem(item) {
+  return !!(item && item.boxStatus === "shipped");
+}
+
+function isLooseCompletedItem(item) {
+  return !!(item && !isPackedItem(item) && !isShippedItem(item));
+}
+
+function buildShippingBoxes(items) {
+  const groups = {};
+  (items || []).forEach(function (item) {
+    if (!isPackedItem(item)) return;
+    const day = completionDayInfo(item);
+    if (!groups[day.key]) {
+      groups[day.key] = { key: day.key, sort: day.sort, label: day.label, dates: [day.label], tasks: [] };
+    }
+    groups[day.key].tasks.push(item);
+  });
+  const list = Object.keys(groups).map(function (k) { return groups[k]; });
+  list.sort(function (a, b) {
+    if (a.sort === b.sort) return 0;
+    return a.sort < b.sort ? 1 : -1; // newest first
+  });
+  if (list.length <= MAX_SHIPPING_BOXES) return list;
+  const newest = list.slice(0, MAX_SHIPPING_BOXES - 1);
+  const older = list.slice(MAX_SHIPPING_BOXES - 1);
+  const olderTasks = [];
+  const olderLabels = [];
+  older.forEach(function (g) {
+    olderTasks.push.apply(olderTasks, g.tasks);
+    olderLabels.push(g.label);
+  });
+  // olderLabels is newest-of-the-old first; range from oldest to newest older
+  const range = olderLabels.length > 1
+    ? olderLabels[olderLabels.length - 1] + " – " + olderLabels[0]
+    : olderLabels[0];
+  newest.push({
+    key: "older",
+    sort: older[older.length - 1].sort,
+    label: "Older",
+    range: range,
+    dates: olderLabels,
+    tasks: olderTasks,
+    combined: true
+  });
+  return newest;
+}
+
+function packCompletedIntoBoxes() {
+  let packedNow = 0;
+  archive.forEach(function (item) {
+    if (!isLooseCompletedItem(item)) return;
+    item.boxStatus = "packed";
+    packedNow += 1;
+  });
+  if (packedNow === 0) {
+    alert(archive.some(isPackedItem) ? "No new completed tasks to pack." : "No completed tasks to pack.");
+    return;
+  }
+  shippingBuildAnim = !prefersReducedMotion();
+  shippingClearAnim = false;
+  renderAll();
+  saveData();
+  shippingBuildAnim = false;
+}
+
+function toggleShippingBox(key) {
+  openShippingBoxKey = openShippingBoxKey === key ? null : key;
+  renderArchive();
+}
+
+function finishClearShippingBoxes() {
+  archive.forEach(function (item) {
+    if (isPackedItem(item)) item.boxStatus = "shipped";
+  });
+  openShippingBoxKey = null;
+  shippingClearAnim = false;
+  renderAll();
+  saveData();
+}
+
+function clearShippingBoxes() {
+  const packed = archive.filter(isPackedItem);
+  if (packed.length === 0) {
+    alert("There are no boxes to clear.");
+    return;
+  }
+  if (shippingClearAnim) return;
+  if (prefersReducedMotion()) {
+    finishClearShippingBoxes();
+    return;
+  }
+  shippingClearAnim = true;
+  renderArchive();
+  window.setTimeout(function () {
+    if (shippingClearAnim) finishClearShippingBoxes();
+  }, 1400);
+}
+
+function renderShippingBox(box, index) {
+  const open = openShippingBoxKey === box.key;
+  const stamp = box.combined ? "Older" : box.label;
+  const count = box.tasks.length;
+  const buildClass = shippingBuildAnim ? " build" : "";
+  const clearClass = shippingClearAnim ? " ship-away" : "";
+  let tasksHtml = box.tasks.slice().reverse().map(function (item) {
+    const day = completionDayInfo(item);
+    return '<div class="archive-task">' +
+      '<div style="flex:1;"><strong>' + escapeHtml(item.name) + "</strong><br>" +
+      '<span class="archive-meta">From: ' + escapeHtml(item.categoryName || "—") +
+      " • Completed: " + escapeHtml(day.label === "Undated" ? "Undated" : day.label) + "</span></div>" +
+      '<div style="color:#64748b; font-size:0.9em;">' + escapeHtml(item.abc || "") + "</div>" +
+    "</div>";
+  }).join("");
+  const rangeNote = box.combined && box.range
+    ? '<div class="ship-box-range">Includes ' + escapeHtml(box.range) + "</div>"
+    : "";
+  return '<div class="ship-box-wrap' + buildClass + clearClass + (open ? " is-open" : "") + '" style="--i:' + index + '">' +
+    '<button type="button" class="ship-box" onclick="toggleShippingBox(\'' + box.key + '\')" aria-expanded="' + (open ? "true" : "false") + '" aria-label="Shipping box ' + escapeHtml(stamp) + ', ' + count + ' completed">' +
+      '<span class="ship-flap ship-flap-left" aria-hidden="true"></span>' +
+      '<span class="ship-flap ship-flap-right" aria-hidden="true"></span>' +
+      '<span class="ship-tape" aria-hidden="true"></span>' +
+      '<span class="ship-box-stamp">' + escapeHtml(stamp) + "</span>" +
+      '<span class="ship-box-count">' + count + "</span>" +
+    "</button>" +
+    (open
+      ? '<div class="ship-box-contents">' + rangeNote + tasksHtml + "</div>"
+      : "") +
+  "</div>";
+}
+
 function renderArchive() {
   const list = document.getElementById("archive-list");
-  list.innerHTML = archive.length === 0
-    ? '<div class="empty-state" style="background:#334155; margin:0;">No archived tasks yet.</div>'
-    : archive.slice().reverse().map(function (item) {
-        const date = new Date(item.archivedDate).toLocaleDateString();
-        return '<div class="archive-task">' +
-          '<div style="flex:1;"><strong>' + item.name + "</strong><br>" +
-          '<span class="archive-meta">From: ' + item.categoryName + " • Original due: " + (item.originalDue || "—") + " • Archived: " + date + "</span></div>" +
-          '<div style="color:#64748b; font-size:0.9em;">' + item.abc + "</div>" +
-        "</div>";
-      }).join("");
+  const yard = document.getElementById("shipping-boxes");
+  const yardWrap = document.getElementById("shipping-yard");
+  const loose = (archive || []).filter(isLooseCompletedItem);
+  const boxes = buildShippingBoxes(archive);
+  if (yardWrap) yardWrap.classList.toggle("is-clearing", !!shippingClearAnim);
+  if (yard) {
+    yard.innerHTML = boxes.length === 0
+      ? ""
+      : boxes.map(function (box, i) { return renderShippingBox(box, i); }).join("");
+  }
+  const clearBtn = document.getElementById("clear-boxes-btn");
+  if (clearBtn) clearBtn.disabled = boxes.length === 0 || shippingClearAnim;
+  const packBtn = document.getElementById("pack-boxes-btn");
+  if (packBtn) packBtn.disabled = loose.length === 0;
+  if (!list) return;
+  if (loose.length === 0) {
+    list.innerHTML = boxes.length === 0
+      ? '<div class="empty-state" style="background:#334155; margin:0;">No completed tasks waiting to be packed.</div>'
+      : '<div class="empty-state" style="background:#334155; margin:0;">Completed tasks are in the boxes above.</div>';
+    return;
+  }
+  list.innerHTML = loose.slice().reverse().map(function (item) {
+    const day = completionDayInfo(item);
+    const date = day.label;
+    return '<div class="archive-task">' +
+      '<div style="flex:1;"><strong>' + escapeHtml(item.name) + "</strong><br>" +
+      '<span class="archive-meta">From: ' + escapeHtml(item.categoryName || "—") + " • Original due: " + escapeHtml(item.originalDue || "—") + " • Completed: " + escapeHtml(date) + "</span></div>" +
+      '<div style="color:#64748b; font-size:0.9em;">' + escapeHtml(item.abc || "") + "</div>" +
+    "</div>";
+  }).join("");
 }
 
 function addCategory() {
@@ -986,7 +1193,7 @@ function deleteCategory(catIndex) {
   if (!confirm("Delete category and archive all tasks?")) return;
   const cat = categories[catIndex];
   cat.tasks.forEach(function (t) {
-    archive.push(Object.assign({}, t, { categoryName: cat.name, originalDue: t.due, archivedDate: new Date().toISOString() }));
+    archive.push(Object.assign({}, t, { categoryName: cat.name, originalDue: t.due, archivedDate: new Date().toISOString(), completedDate: new Date().toISOString() }));
   });
   categories.splice(catIndex, 1);
   renderAll();
@@ -1031,7 +1238,7 @@ function snoozeTask(catIndex, taskIndex, days) {
 function deleteTask(catIndex, taskIndex) {
   const cat = categories[catIndex];
   const task = cat.tasks[taskIndex];
-  archive.push(Object.assign({}, task, { categoryName: cat.name, originalDue: task.due, archivedDate: new Date().toISOString() }));
+  archive.push(Object.assign({}, task, { categoryName: cat.name, originalDue: task.due, archivedDate: new Date().toISOString(), completedDate: new Date().toISOString() }));
   cat.tasks.splice(taskIndex, 1);
   renderAll();
   saveData();
@@ -1092,8 +1299,8 @@ function exportCurrentData() {
 }
 
 function exportArchive() {
-  if (archive.length === 0) { alert("Archive is empty."); return; }
-  window.print();
+  // The archive Export button now packs completed tasks into shipping boxes.
+  packCompletedIntoBoxes();
 }
 
 document.addEventListener("visibilitychange", function () {
