@@ -1135,9 +1135,13 @@ function crateVisual(prefix) {
         '<stop offset="0" stop-color="#c4a05c"/>' +
         '<stop offset="1" stop-color="#a88544"/>' +
       '</linearGradient>' +
-      '<linearGradient id="' + g("brace") + '" x1="0" y1="0" x2="1" y2="1">' +
-        '<stop offset="0" stop-color="#d8b878"/>' +
-        '<stop offset="1" stop-color="#b8924e"/>' +
+      '<linearGradient id="' + g("brace") + '" x1="0" y1="0" x2="0.15" y2="1">' +
+        '<stop offset="0" stop-color="#f3d7a0"/>' +
+        '<stop offset="1" stop-color="#dbb66c"/>' +
+      '</linearGradient>' +
+      '<linearGradient id="' + g("braceSide") + '" x1="0" y1="0" x2="1" y2="0.2">' +
+        '<stop offset="0" stop-color="#e8c888"/>' +
+        '<stop offset="1" stop-color="#c9a456"/>' +
       '</linearGradient>' +
       '<linearGradient id="' + g("pallet") + '" x1="0" y1="0" x2="0" y2="1">' +
         '<stop offset="0" stop-color="#d2b275"/>' +
@@ -1174,9 +1178,19 @@ function crateVisual(prefix) {
       '<polygon points="16,70 148,70 148,150 16,150" fill="url(#' + g("front") + ')"/>' +
       '<polygon points="16,70 148,70 148,150 16,150" fill="url(#' + g("planksH") + ')" clip-path="url(#' + g("frontClip") + ')"/>' +
     '</g>' +
-    '<g fill="url(#' + g("brace") + ')" stroke="#8a6234" stroke-width="0.8">' +
-      '<polygon points="28,80 40,80 136,140 124,140"/>' +
-      '<polygon points="124,80 136,80 40,140 28,140"/>' +
+    '<g class="ship-brace-front" clip-path="url(#' + g("frontClip") + ')">' +
+      '<g fill="#6b4520" opacity="0.45">' +
+        '<polygon points="15.1,80.9 23.5,66.7 151.5,142.7 143.1,156.9"/>' +
+        '<polygon points="143.1,66.7 151.5,80.9 23.5,156.9 15.1,142.7"/>' +
+      '</g>' +
+      '<g fill="url(#' + g("brace") + ')" stroke="#7a4e22" stroke-width="1.2">' +
+        '<polygon points="13.8,79.1 22.2,64.9 150.2,140.9 141.8,155.1"/>' +
+        '<polygon points="141.8,64.9 150.2,79.1 22.2,155.1 13.8,140.9"/>' +
+      '</g>' +
+      '<g fill="none" stroke="#f7e6bf" stroke-width="1.5" stroke-linecap="round" opacity="0.85">' +
+        '<polyline points="22.2,64.9 150.2,140.9"/>' +
+        '<polyline points="141.8,64.9 13.8,140.9"/>' +
+      '</g>' +
     '</g>' +
     '<g fill="#d8b878" stroke="#8a6234" stroke-width="0.6">' +
       '<rect x="16" y="70" width="132" height="10"/>' +
@@ -1189,13 +1203,29 @@ function crateVisual(prefix) {
       '<circle cx="21" cy="145" r="1.6"/><circle cx="80" cy="145" r="1.6"/><circle cx="143" cy="145" r="1.6"/>' +
       '<circle cx="21" cy="110" r="1.6"/><circle cx="143" cy="110" r="1.6"/>' +
     '</g>' +
+    '<g class="ship-brace-nails" fill="#4a3018">' +
+      '<circle cx="30" cy="79.1" r="1.8"/><circle cx="36.5" cy="75.4" r="1.8"/>' +
+      '<circle cx="134" cy="79.1" r="1.8"/><circle cx="127.5" cy="75.4" r="1.8"/>' +
+      '<circle cx="30" cy="140.9" r="1.8"/><circle cx="36.5" cy="144.6" r="1.8"/>' +
+      '<circle cx="134" cy="140.9" r="1.8"/><circle cx="127.5" cy="144.6" r="1.8"/>' +
+    '</g>' +
     '<g filter="url(#' + g("grain") + ')">' +
       '<polygon points="148,70 174,46 174,126 148,150" fill="url(#' + g("side") + ')"/>' +
       '<polygon points="148,70 174,46 174,126 148,150" fill="url(#' + g("planksH") + ')" clip-path="url(#' + g("sideClip") + ')" opacity="0.7"/>' +
     '</g>' +
-    '<g fill="#c4a05c" stroke="#7a552c" stroke-width="0.7">' +
-      '<polygon points="154,78 164,69 170,120 160,128"/>' +
-      '<polygon points="160,72 170,80 154,124 144,116"/>' +
+    '<g class="ship-brace-side" clip-path="url(#' + g("sideClip") + ')">' +
+      '<g fill="#5a3a18" opacity="0.45">' +
+        '<polygon points="146.2,74.9 153.4,71.5 177.4,123.5 170.2,126.9"/>' +
+        '<polygon points="169.9,48.3 177.7,50.1 153.7,150.1 145.9,148.3"/>' +
+      '</g>' +
+      '<g fill="url(#' + g("braceSide") + ')" stroke="#6e451c" stroke-width="1.1">' +
+        '<polygon points="145.4,73.7 152.6,70.3 176.6,122.3 169.4,125.7"/>' +
+        '<polygon points="169.1,47.1 176.9,48.9 152.9,148.9 145.1,147.1"/>' +
+      '</g>' +
+      '<g fill="none" stroke="#f3dfb0" stroke-width="1.2" stroke-linecap="round" opacity="0.8">' +
+        '<polyline points="152.6,70.3 176.6,122.3"/>' +
+        '<polyline points="169.1,47.1 145.1,147.1"/>' +
+      '</g>' +
     '</g>' +
     '<g fill="#c9a86a" stroke="#7a552c" stroke-width="0.5">' +
       '<polygon points="148,70 174,46 174,54 148,78"/>' +
@@ -1204,6 +1234,10 @@ function crateVisual(prefix) {
       '<polygon points="168,46 174,46 174,126 168,126"/>' +
     '</g>' +
     '<g fill="#4a3018"><circle cx="151" cy="74" r="1.3"/><circle cx="151" cy="146" r="1.3"/><circle cx="171" cy="50" r="1.3"/><circle cx="171" cy="122" r="1.3"/></g>' +
+    '<g class="ship-brace-nails-side" fill="#3f2914">' +
+      '<circle cx="152.4" cy="79.3" r="1.4"/><circle cx="169.6" cy="116.7" r="1.4"/>' +
+      '<circle cx="171.1" cy="55.8" r="1.4"/><circle cx="150.9" cy="140.2" r="1.4"/>' +
+    '</g>' +
   '</svg>';
 
   const lid = '<svg class="ship-crate-lid" viewBox="0 0 190 180" overflow="visible" aria-hidden="true" focusable="false">' +
